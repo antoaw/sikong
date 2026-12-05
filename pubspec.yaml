@@ -24,6 +24,9 @@ dependencies:
   pdf: ^3.11.1
   crypto: ^3.0.3
 
+dependency_overrides:
+  image: '>=4.5.0 <4.11.0'
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
