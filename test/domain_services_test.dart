@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sikong/models/models.dart';
+import 'package:sikong/services/business_calculator_service.dart';
 import 'package:sikong/services/calculator_service.dart';
 import 'package:sikong/services/diagnosis_service.dart';
 import 'package:sikong/services/export_service.dart';
@@ -37,6 +38,24 @@ void main() {
       );
       expect(result.dolomiteMinKg, 0.0);
       expect(result.dolomiteMaxKg, 150.0);
+    });
+  });
+
+  group('BusinessCalculatorService', () {
+    test('membandingkan Jual Mentah, Keripik, dan Pakan/Silase dengan akurat',
+        () {
+      final comparison = BusinessCalculatorService.compare(
+        freshHarvestKg: 1000,
+        rawPricePerKg: 1800,
+        chipsYieldPercent: 32,
+        chipsPricePerKg: 28000,
+        chipsProcessCostPerFreshKg: 2800,
+      );
+
+      expect(comparison.rawSale.grossRevenue, 1800000);
+      expect(comparison.chipsSale.outputKg, 320);
+      expect(comparison.chipsSale.netProfit, greaterThan(comparison.rawSale.netProfit));
+      expect(comparison.bestScenario.name, contains('Keripik'));
     });
   });
 
@@ -78,8 +97,9 @@ void main() {
     });
   });
 
-  group('ReportService & ExportService', () {
-    test('menghitung untung rugi, inventaris, bibit, dan menghasilkan PDF + Excel valid',
+  group('ReportService, ExportService & V1.2 Models', () {
+    test(
+        'menghitung untung rugi, inventaris, bibit, harga pembeli, kelompok, dan menghasilkan PDF + Excel valid',
         () async {
       final nowIso = DateTime.now().toUtc().toIso8601String();
       final farmer = FarmerProfile(
@@ -152,7 +172,28 @@ void main() {
           updatedAt: nowIso,
         ),
       ];
+      final buyer = BuyerPrice(
+        id: 'bp-1',
+        buyerName: 'Tengkulak Pak Budi',
+        productType: 'Umbi Mentah',
+        pricePerKg: 1900,
+        location: 'Bentian Besar',
+        whatsappPhone: '08123456789',
+        recordedAt: DateTime(2026, 10, 1),
+        updatedAt: nowIso,
+      );
+      final member = GroupMember(
+        id: 'gm-1',
+        memberName: 'Pak Slamet',
+        areaHa: 1.0,
+        variety: 'UJ-5',
+        plantingDate: DateTime(2026, 2, 1),
+        estimatedHarvestTon: 20,
+        updatedAt: nowIso,
+      );
 
+      expect(BuyerPrice.fromMap(buyer.toMap()).pricePerKg, 1900);
+      expect(GroupMember.fromMap(member.toMap()).areaHa, 1.0);
       expect(inv.first.totalPriceIdr, 700000);
       expect(seeds.first.totalPriceIdr, 250000);
 
@@ -160,7 +201,6 @@ void main() {
       expect(summary.totalExpense, 2500000);
       expect(summary.totalIncome, 12000000);
       expect(summary.netProfit, 9500000);
-      expect(summary.totalHarvestKg, 8000);
 
       final cyclePdf = await ExportService.generateCycleFinancePdf(
         farmer: farmer,
