@@ -10,8 +10,21 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._();
 
   static const _dbName = 'sikong_v1.db';
-  static const _dbVersion = 2;
+  static const _dbVersion = 3;
   static const _uuid = Uuid();
+
+  static const syncableTables = [
+    'farmers',
+    'plots',
+    'planting_cycles',
+    'schedule_tasks',
+    'transactions',
+    'pest_logs',
+    'inventory_items',
+    'seed_stocks',
+    'buyer_prices',
+    'group_members',
+  ];
 
   Database? _database;
 
@@ -135,6 +148,7 @@ class DatabaseHelper {
     ''');
 
     await _createV2Tables(db);
+    await _createV3Tables(db);
     await _seedInitialData(db);
   }
 
@@ -169,6 +183,47 @@ class DatabaseHelper {
     ''');
   }
 
+  Future<void> _createV3Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS buyer_prices (
+        id TEXT PRIMARY KEY,
+        buyer_name TEXT NOT NULL,
+        product_type TEXT DEFAULT 'Umbi Mentah',
+        price_per_kg REAL NOT NULL,
+        location TEXT,
+        whatsapp_phone TEXT,
+        recorded_at TEXT NOT NULL,
+        note TEXT,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        sync_status TEXT DEFAULT 'pending'
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS group_members (
+        id TEXT PRIMARY KEY,
+        member_name TEXT NOT NULL,
+        area_ha REAL NOT NULL,
+        variety TEXT DEFAULT 'Lokal',
+        planting_date TEXT NOT NULL,
+        estimated_harvest_ton REAL DEFAULT 0,
+        whatsapp_phone TEXT,
+        note TEXT,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        sync_status TEXT DEFAULT 'pending'
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT
+      )
+    ''');
+  }
+
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       final cols = await db.rawQuery('PRAGMA table_info(farmers)');
@@ -197,6 +252,9 @@ class DatabaseHelper {
         );
       }
       await _createV2Tables(db);
+    }
+    if (oldVersion < 3) {
+      await _createV3Tables(db);
     }
   }
 
@@ -253,6 +311,29 @@ class DatabaseHelper {
     for (final task in tasks) {
       await db.insert('schedule_tasks', task.toMap());
     }
+  }
+
+  // ---------------- SETTINGS (CLOUD CONFIG) ----------------
+
+  Future<String> getSetting(String key, {String fallback = ''}) async {
+    final db = await database;
+    final rows = await db.query(
+      'app_settings',
+      where: 'key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    if (rows.isEmpty) return fallback;
+    return (rows.first['value'] as String?) ?? fallback;
+  }
+
+  Future<void> setSetting(String key, String value) async {
+    final db = await database;
+    await db.insert(
+      'app_settings',
+      {'key': key, 'value': value},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 
   // ---------------- FARMER ----------------
@@ -478,11 +559,15 @@ class DatabaseHelper {
     return rows.map(FarmTransaction.fromMap).toList();
   }
 
-  Future<void> insertTransaction(FarmTransaction tx) async {
+  Future<void> upsertTransaction(FarmTransaction tx) async {
     final db = await database;
+    final updated = tx.copyWith(
+      updatedAt: DateTime.now().toUtc().toIso8601String(),
+      syncStatus: 'pending',
+    );
     await db.insert(
       'transactions',
-      tx.toMap(),
+      updated.toMap(),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
   }
@@ -498,7 +583,7 @@ class DatabaseHelper {
     );
   }
 
-  // ---------------- PEST LOGS (AI DATASET) ----------------
+  // ---------------- PEST LOGS ----------------
 
   Future<List<PestLog>> getPestLogs({String? cycleId}) async {
     final db = await database;
@@ -605,28 +690,170 @@ class DatabaseHelper {
     );
   }
 
-  // ---------------- BACKUP JSON ----------------
+  // ---------------- BUYER PRICES ----------------
+
+  Future<List<BuyerPrice>> getBuyerPrices() async {
+    final db = await database;
+    final rows = await db.query(
+      'buyer_prices',
+      where: 'deleted_at IS NULL',
+      orderBy: 'price_per_kg DESC',
+    );
+    return rows.map(BuyerPrice.fromMap).toList();
+  }
+
+  Future<void> upsertBuyerPrice(BuyerPrice item) async {
+    final db = await database;
+    final updated = item.copyWith(
+      updatedAt: DateTime.now().toUtc().toIso8601String(),
+      syncStatus: 'pending',
+    );
+    await db.insert(
+      'buyer_prices',
+      updated.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> softDeleteBuyerPrice(String id) async {
+    final db = await database;
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    await db.update(
+      'buyer_prices',
+      {'deleted_at': nowIso, 'updated_at': nowIso, 'sync_status': 'pending'},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  // ---------------- GROUP MEMBERS ----------------
+
+  Future<List<GroupMember>> getGroupMembers() async {
+    final db = await database;
+    final rows = await db.query(
+      'group_members',
+      where: 'deleted_at IS NULL',
+      orderBy: 'member_name ASC',
+    );
+    return rows.map(GroupMember.fromMap).toList();
+  }
+
+  Future<void> upsertGroupMember(GroupMember member) async {
+    final db = await database;
+    final updated = member.copyWith(
+      updatedAt: DateTime.now().toUtc().toIso8601String(),
+      syncStatus: 'pending',
+    );
+    await db.insert(
+      'group_members',
+      updated.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> softDeleteGroupMember(String id) async {
+    final db = await database;
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    await db.update(
+      'group_members',
+      {'deleted_at': nowIso, 'updated_at': nowIso, 'sync_status': 'pending'},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  // ---------------- SYNC HELPERS (SUPABASE V2) ----------------
+
+  Future<List<Map<String, dynamic>>> getPendingRows(String table) async {
+    final db = await database;
+    return db.query(table, where: "sync_status != 'synced'");
+  }
+
+  Future<void> markRowsSynced(String table, List<String> ids) async {
+    if (ids.isEmpty) return;
+    final db = await database;
+    final batch = db.batch();
+    for (final id in ids) {
+      batch.update(
+        table,
+        {'sync_status': 'synced'},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
+  Future<int> countPendingSyncRecords() async {
+    final db = await database;
+    var total = 0;
+    for (final table in syncableTables) {
+      final res = await db.rawQuery(
+        "SELECT COUNT(*) as c FROM $table WHERE sync_status != 'synced'",
+      );
+      total += (res.first['c'] as num?)?.toInt() ?? 0;
+    }
+    return total;
+  }
+
+  // ---------------- BACKUP & RESTORE JSON ----------------
 
   Future<String> exportAllDataAsJson() async {
     final db = await database;
-    final payload = {
+    final payload = <String, dynamic>{
       'app': 'SiKong',
       'schema_version': _dbVersion,
       'exported_at': DateTime.now().toUtc().toIso8601String(),
-      'farmers': await db.query('farmers'),
-      'plots': await db.query('plots', where: 'deleted_at IS NULL'),
-      'planting_cycles':
-          await db.query('planting_cycles', where: 'deleted_at IS NULL'),
-      'schedule_tasks':
-          await db.query('schedule_tasks', where: 'deleted_at IS NULL'),
-      'transactions':
-          await db.query('transactions', where: 'deleted_at IS NULL'),
-      'pest_logs': await db.query('pest_logs', where: 'deleted_at IS NULL'),
-      'inventory_items':
-          await db.query('inventory_items', where: 'deleted_at IS NULL'),
-      'seed_stocks':
-          await db.query('seed_stocks', where: 'deleted_at IS NULL'),
     };
+    for (final table in syncableTables) {
+      if (table == 'farmers') {
+        payload[table] = await db.query(table);
+      } else {
+        payload[table] = await db.query(table, where: 'deleted_at IS NULL');
+      }
+    }
     return const JsonEncoder.withIndent('  ').convert(payload);
+  }
+
+  /// Memulihkan semua data dari string JSON hasil Backup SiKong.
+  /// Mengembalikan jumlah total baris yang berhasil dipulihkan.
+  Future<int> importAllDataFromJson(String jsonContent) async {
+    final decoded = jsonDecode(jsonContent);
+    if (decoded is! Map<String, dynamic> || decoded['app'] != 'SiKong') {
+      throw const FormatException('Format file bukan backup SiKong yang valid.');
+    }
+
+    final db = await database;
+    var restoredRows = 0;
+
+    await db.transaction((txn) async {
+      for (final table in syncableTables) {
+        final rawList = decoded[table];
+        if (rawList is! List) continue;
+        final colsInfo = await txn.rawQuery('PRAGMA table_info($table)');
+        final allowedCols = colsInfo.map((c) => c['name'] as String).toSet();
+
+        for (final entry in rawList) {
+          if (entry is! Map) continue;
+          final filtered = <String, dynamic>{};
+          for (final kv in entry.entries) {
+            final colName = kv.key.toString();
+            if (allowedCols.contains(colName)) {
+              filtered[colName] = kv.value;
+            }
+          }
+          if (filtered.isNotEmpty) {
+            await txn.insert(
+              table,
+              filtered,
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
+            restoredRows++;
+          }
+        }
+      }
+    });
+
+    return restoredRows;
   }
 }
