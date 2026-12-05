@@ -59,23 +59,77 @@ class BackupService {
     );
   }
 
+  /// Menyimpan bytes (PDF / Excel .xlsx) ke file sementara lalu membukakan
+  /// share sheet Android agar bisa langsung dikirim ke WhatsApp atau disimpan.
+  static Future<String> shareBinaryFile({
+    required String filename,
+    required Uint8List bytes,
+    required String message,
+    String? mimeType,
+  }) async {
+    if (kIsWeb) {
+      await SharePlus.instance.share(
+        ShareParams(
+          text: message,
+          subject: filename,
+          files: [
+            XFile.fromData(
+              bytes,
+              name: filename,
+              mimeType: mimeType,
+            ),
+          ],
+        ),
+      );
+      return filename;
+    }
+
+    final dir = await getTemporaryDirectory();
+    final filePath = p.join(dir.path, filename);
+    final file = File(filePath);
+    await file.writeAsBytes(bytes, flush: true);
+
+    await SharePlus.instance.share(
+      ShareParams(
+        text: message,
+        subject: filename,
+        files: [XFile(filePath, mimeType: mimeType)],
+      ),
+    );
+    return filePath;
+  }
+
+  /// Menyimpan foto ke direktori permanen lokal aplikasi.
+  static Future<String?> savePhotoPermanently({
+    required String sourcePath,
+    required String subfolder,
+    required String prefix,
+  }) async {
+    if (kIsWeb) return sourcePath;
+    final appDir = await getApplicationDocumentsDirectory();
+    final photosDir = Directory(p.join(appDir.path, subfolder));
+    if (!await photosDir.exists()) {
+      await photosDir.create(recursive: true);
+    }
+    final ext = p.extension(sourcePath).isEmpty ? '.jpg' : p.extension(sourcePath);
+    final safePrefix =
+        prefix.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_').toLowerCase();
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final destPath = p.join(photosDir.path, '${safePrefix}_$timestamp$ext');
+    await File(sourcePath).copy(destPath);
+    return destPath;
+  }
+
   /// Menyimpan foto tanaman sakit ke direktori permanen aplikasi
   /// agar tidak hilang dan siap dijadikan bahan latih AI di V2.
   static Future<String?> savePestPhotoPermanently({
     required String sourcePath,
     required String aiLabel,
-  }) async {
-    if (kIsWeb) return sourcePath;
-    final appDir = await getApplicationDocumentsDirectory();
-    final photosDir = Directory(p.join(appDir.path, 'sikong_ai_photos'));
-    if (!await photosDir.exists()) {
-      await photosDir.create(recursive: true);
-    }
-    final ext = p.extension(sourcePath).isEmpty ? '.jpg' : p.extension(sourcePath);
-    final safeLabel = aiLabel.isEmpty ? 'belum_label' : aiLabel;
-    final timestamp = DateTime.now().millisecondsSinceEpoch;
-    final destPath = p.join(photosDir.path, '${safeLabel}_$timestamp$ext');
-    await File(sourcePath).copy(destPath);
-    return destPath;
+  }) {
+    return savePhotoPermanently(
+      sourcePath: sourcePath,
+      subfolder: 'sikong_ai_photos',
+      prefix: aiLabel.isEmpty ? 'belum_label' : aiLabel,
+    );
   }
 }
