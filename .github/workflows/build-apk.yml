@@ -25,6 +25,13 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Read app version from pubspec.yaml
+        id: version
+        run: |
+          APP_VER=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+          echo "app_version=$APP_VER" >> "$GITHUB_OUTPUT"
+          echo "Detected SiKong version: v$APP_VER"
+
       - name: Generate Android scaffold matching CI Flutter version
         run: |
           if [ ! -d "android" ]; then
@@ -46,11 +53,11 @@ jobs:
         run: flutter build apk --release
 
       - name: Prepare APK filename
-        run: cp build/app/outputs/flutter-apk/app-release.apk SiKong-v1.0.0-release.apk
+        run: cp build/app/outputs/flutter-apk/app-release.apk "SiKong-v${{ steps.version.outputs.app_version }}-release.apk"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SiKong-v1.0.0-release-apk
-          path: SiKong-v1.0.0-release.apk
+          name: SiKong-v${{ steps.version.outputs.app_version }}-release-apk
+          path: SiKong-v${{ steps.version.outputs.app_version }}-release.apk
           retention-days: 30
