@@ -5,6 +5,9 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -32,8 +35,9 @@ jobs:
           echo "app_version=$APP_VER" >> "$GITHUB_OUTPUT"
           echo "Detected SiKong version: v$APP_VER"
 
-      - name: Generate Android scaffold matching CI Flutter version
+      - name: Generate Android scaffold & install SiKong icons
         run: |
+          python3 -c "import PIL" 2>/dev/null || python3 -m pip install --break-system-packages --quiet pillow || true
           if [ ! -d "android" ]; then
             flutter create --platforms=android --org id.sikong --project-name sikong /tmp/sikong_scaffold
             cp -r /tmp/sikong_scaffold/android ./android
@@ -61,3 +65,17 @@ jobs:
           name: SiKong-v${{ steps.version.outputs.app_version }}-release-apk
           path: SiKong-v${{ steps.version.outputs.app_version }}-release.apk
           retention-days: 30
+
+      - name: Publish direct APK download on GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v${{ steps.version.outputs.app_version }}"
+          APK="SiKong-${TAG}-release.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" \
+              --title "SiKong $TAG" \
+              --notes "Rilis otomatis SiKong $TAG. Unduh langsung file **$APK** di bawah ini ke HP Android tanpa perlu ekstrak ZIP."
+          fi
