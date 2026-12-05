@@ -390,6 +390,34 @@ class FarmTransaction {
 
   bool get isIncome => type == 'income';
 
+  FarmTransaction copyWith({
+    String? type,
+    String? category,
+    double? amountIdr,
+    double? weightKg,
+    String? salesChannel,
+    DateTime? txDate,
+    String? note,
+    String? updatedAt,
+    String? deletedAt,
+    String? syncStatus,
+  }) {
+    return FarmTransaction(
+      id: id,
+      cycleId: cycleId,
+      type: type ?? this.type,
+      category: category ?? this.category,
+      amountIdr: amountIdr ?? this.amountIdr,
+      weightKg: weightKg ?? this.weightKg,
+      salesChannel: salesChannel ?? this.salesChannel,
+      txDate: txDate ?? this.txDate,
+      note: note ?? this.note,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      syncStatus: syncStatus ?? this.syncStatus,
+    );
+  }
+
   Map<String, dynamic> toMap() => {
         'id': id,
         'cycle_id': cycleId,
@@ -643,6 +671,176 @@ class SeedStock {
         origin: (map['origin'] as String?) ?? '',
         priceIdr: (map['price_idr'] as num).toDouble(),
         condition: (map['condition'] as String?) ?? 'Baik',
+        updatedAt: map['updated_at'] as String,
+        deletedAt: map['deleted_at'] as String?,
+        syncStatus: (map['sync_status'] as String?) ?? 'pending',
+      );
+}
+
+class BuyerPrice {
+  final String id;
+  final String buyerName;
+  final String productType; // Umbi Mentah | Gaplek | Keripik | Pakan / Silase
+  final double pricePerKg;
+  final String location;
+  final String whatsappPhone;
+  final DateTime recordedAt;
+  final String note;
+  final String updatedAt;
+  final String? deletedAt;
+  final String syncStatus;
+
+  const BuyerPrice({
+    required this.id,
+    required this.buyerName,
+    this.productType = 'Umbi Mentah',
+    required this.pricePerKg,
+    this.location = '',
+    this.whatsappPhone = '',
+    required this.recordedAt,
+    this.note = '',
+    required this.updatedAt,
+    this.deletedAt,
+    this.syncStatus = 'pending',
+  });
+
+  BuyerPrice copyWith({
+    String? buyerName,
+    String? productType,
+    double? pricePerKg,
+    String? location,
+    String? whatsappPhone,
+    DateTime? recordedAt,
+    String? note,
+    String? updatedAt,
+    String? deletedAt,
+    String? syncStatus,
+  }) {
+    return BuyerPrice(
+      id: id,
+      buyerName: buyerName ?? this.buyerName,
+      productType: productType ?? this.productType,
+      pricePerKg: pricePerKg ?? this.pricePerKg,
+      location: location ?? this.location,
+      whatsappPhone: whatsappPhone ?? this.whatsappPhone,
+      recordedAt: recordedAt ?? this.recordedAt,
+      note: note ?? this.note,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      syncStatus: syncStatus ?? this.syncStatus,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'buyer_name': buyerName,
+        'product_type': productType,
+        'price_per_kg': pricePerKg,
+        'location': location,
+        'whatsapp_phone': whatsappPhone,
+        'recorded_at': recordedAt.toIso8601String(),
+        'note': note,
+        'updated_at': updatedAt,
+        'deleted_at': deletedAt,
+        'sync_status': syncStatus,
+      };
+
+  factory BuyerPrice.fromMap(Map<String, dynamic> map) => BuyerPrice(
+        id: map['id'] as String,
+        buyerName: map['buyer_name'] as String,
+        productType: (map['product_type'] as String?) ?? 'Umbi Mentah',
+        pricePerKg: (map['price_per_kg'] as num).toDouble(),
+        location: (map['location'] as String?) ?? '',
+        whatsappPhone: (map['whatsapp_phone'] as String?) ?? '',
+        recordedAt: DateTime.parse(map['recorded_at'] as String),
+        note: (map['note'] as String?) ?? '',
+        updatedAt: map['updated_at'] as String,
+        deletedAt: map['deleted_at'] as String?,
+        syncStatus: (map['sync_status'] as String?) ?? 'pending',
+      );
+}
+
+class GroupMember {
+  final String id;
+  final String memberName;
+  final double areaHa;
+  final String variety;
+  final DateTime plantingDate;
+  final double estimatedHarvestTon;
+  final String whatsappPhone;
+  final String note;
+  final String updatedAt;
+  final String? deletedAt;
+  final String syncStatus;
+
+  const GroupMember({
+    required this.id,
+    required this.memberName,
+    required this.areaHa,
+    this.variety = 'Lokal',
+    required this.plantingDate,
+    this.estimatedHarvestTon = 0,
+    this.whatsappPhone = '',
+    this.note = '',
+    required this.updatedAt,
+    this.deletedAt,
+    this.syncStatus = 'pending',
+  });
+
+  DateTime get estimatedHarvestDate =>
+      plantingDate.add(const Duration(days: 270));
+
+  GroupMember copyWith({
+    String? memberName,
+    double? areaHa,
+    String? variety,
+    DateTime? plantingDate,
+    double? estimatedHarvestTon,
+    String? whatsappPhone,
+    String? note,
+    String? updatedAt,
+    String? deletedAt,
+    String? syncStatus,
+  }) {
+    return GroupMember(
+      id: id,
+      memberName: memberName ?? this.memberName,
+      areaHa: areaHa ?? this.areaHa,
+      variety: variety ?? this.variety,
+      plantingDate: plantingDate ?? this.plantingDate,
+      estimatedHarvestTon: estimatedHarvestTon ?? this.estimatedHarvestTon,
+      whatsappPhone: whatsappPhone ?? this.whatsappPhone,
+      note: note ?? this.note,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      syncStatus: syncStatus ?? this.syncStatus,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'member_name': memberName,
+        'area_ha': areaHa,
+        'variety': variety,
+        'planting_date': plantingDate.toIso8601String(),
+        'estimated_harvest_ton': estimatedHarvestTon,
+        'whatsapp_phone': whatsappPhone,
+        'note': note,
+        'updated_at': updatedAt,
+        'deleted_at': deletedAt,
+        'sync_status': syncStatus,
+      };
+
+  factory GroupMember.fromMap(Map<String, dynamic> map) => GroupMember(
+        id: map['id'] as String,
+        memberName: map['member_name'] as String,
+        areaHa: (map['area_ha'] as num).toDouble(),
+        variety: (map['variety'] as String?) ?? 'Lokal',
+        plantingDate: DateTime.parse(map['planting_date'] as String),
+        estimatedHarvestTon:
+            (map['estimated_harvest_ton'] as num?)?.toDouble() ?? 0,
+        whatsappPhone: (map['whatsapp_phone'] as String?) ?? '',
+        note: (map['note'] as String?) ?? '',
         updatedAt: map['updated_at'] as String,
         deletedAt: map['deleted_at'] as String?,
         syncStatus: (map['sync_status'] as String?) ?? 'pending',
