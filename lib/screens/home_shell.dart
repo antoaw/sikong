@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import '../state/app_state.dart';
-import 'calculator_screen.dart';
+import 'assets_hub_screen.dart';
 import 'dashboard_screen.dart';
 import 'finance_screen.dart';
-import 'pest_screen.dart';
+import 'login_screen.dart';
+import 'profile_screen.dart';
 import 'schedule_screen.dart';
 
 class HomeShell extends StatefulWidget {
@@ -42,15 +43,19 @@ class _HomeShellState extends State<HomeShell> {
           );
         }
 
+        if (!widget.appState.isAuthenticated) {
+          return LoginScreen(appState: widget.appState);
+        }
+
         final pages = [
           DashboardScreen(
             appState: widget.appState,
             onNavigateTab: _setTab,
           ),
           ScheduleScreen(appState: widget.appState),
-          CalculatorScreen(appState: widget.appState),
           FinanceScreen(appState: widget.appState),
-          PestScreen(appState: widget.appState),
+          AssetsHubScreen(appState: widget.appState),
+          ProfileScreen(appState: widget.appState),
         ];
 
         return Scaffold(
@@ -73,19 +78,19 @@ class _HomeShellState extends State<HomeShell> {
                 label: 'Jadwal',
               ),
               NavigationDestination(
-                icon: Icon(Icons.calculate_outlined),
-                selectedIcon: Icon(Icons.calculate),
-                label: 'Kalkulator',
-              ),
-              NavigationDestination(
                 icon: Icon(Icons.account_balance_wallet_outlined),
                 selectedIcon: Icon(Icons.account_balance_wallet),
                 label: 'Keuangan',
               ),
               NavigationDestination(
-                icon: Icon(Icons.bug_report_outlined),
-                selectedIcon: Icon(Icons.bug_report),
-                label: 'Hama/AI',
+                icon: Icon(Icons.inventory_2_outlined),
+                selectedIcon: Icon(Icons.inventory_2),
+                label: 'Inventaris',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.person_outline),
+                selectedIcon: Icon(Icons.person),
+                label: 'Profil',
               ),
             ],
           ),

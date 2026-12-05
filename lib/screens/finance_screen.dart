@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../services/backup_service.dart';
+import '../services/export_service.dart';
 import '../services/report_service.dart';
 import '../state/app_state.dart';
 
@@ -44,7 +45,7 @@ class FinanceScreen extends StatelessWidget {
         actions: [
           if (cycle != null)
             IconButton(
-              tooltip: 'Ekspor CSV',
+              tooltip: 'Ekspor CSV Transaksi',
               icon: const Icon(Icons.table_view_outlined),
               onPressed: () async {
                 final csv = ReportService.formatCsvTransactions(txList);
@@ -152,10 +153,14 @@ class FinanceScreen extends StatelessWidget {
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
             ),
             const Divider(height: 18),
-            _line('Total Modal / Biaya',
-                ReportService.formatRupiah(summary.totalExpense)),
-            _line('Total Pemasukan',
-                ReportService.formatRupiah(summary.totalIncome)),
+            _line(
+              'Total Modal / Biaya',
+              ReportService.formatRupiah(summary.totalExpense),
+            ),
+            _line(
+              'Total Pemasukan',
+              ReportService.formatRupiah(summary.totalIncome),
+            ),
             const SizedBox(height: 6),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -196,17 +201,31 @@ class FinanceScreen extends StatelessWidget {
                   backgroundColor: const Color(0xFF128C7E),
                 ),
                 onPressed: () async {
-                  final text = ReportService.formatWhatsAppReport(
+                  final pdfBytes = await ExportService.generateCycleFinancePdf(
                     farmer: farmer,
                     plot: plot,
                     cycle: cycle,
                     transactions: txList,
                   );
-                  await BackupService.shareToWhatsApp(text);
+                  final safeCycle =
+                      cycle.name.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+                  await BackupService.shareBinaryFile(
+                    filename: 'SiKong_Laporan_$safeCycle.pdf',
+                    bytes: pdfBytes,
+                    mimeType: 'application/pdf',
+                    message:
+                        'Laporan Untung-Rugi Singkong (PDF) — ${plot.name} (${cycle.name})',
+                  );
                 },
-                icon: const Icon(Icons.share),
-                label: const Text('Bagikan Laporan ke WhatsApp'),
+                icon: const Icon(Icons.picture_as_pdf),
+                label: const Text('Bagikan Laporan PDF ke WhatsApp'),
               ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Pilih WhatsApp pada menu berbagi untuk mengirim dokumen PDF ke grup kelompok tani.',
+              style: TextStyle(fontSize: 11, color: Colors.black54),
+              textAlign: TextAlign.center,
             ),
           ],
         ),
@@ -266,8 +285,11 @@ class FinanceScreen extends StatelessWidget {
               ),
             ),
             IconButton(
-              icon: const Icon(Icons.delete_outline,
-                  size: 18, color: Colors.grey),
+              icon: const Icon(
+                Icons.delete_outline,
+                size: 18,
+                color: Colors.grey,
+              ),
               onPressed: () => appState.deleteTransaction(tx.id),
             ),
           ],

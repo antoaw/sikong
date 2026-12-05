@@ -1,11 +1,13 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/models.dart';
-import '../services/backup_service.dart';
-import '../services/notification_service.dart';
 import '../services/report_service.dart';
 import '../state/app_state.dart';
+import 'calculator_screen.dart';
 import 'guide_screen.dart';
+import 'pest_screen.dart';
 import 'plots_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -26,23 +28,20 @@ class DashboardScreen extends StatelessWidget {
     final cycleTasks = activeCycle == null
         ? <ScheduleTask>[]
         : appState.tasksForCycle(activeCycle.id);
-    final upcomingTasks =
-        cycleTasks.where((t) => !t.isDone).take(3).toList();
+    final upcomingTasks = cycleTasks.where((t) => !t.isDone).take(3).toList();
     final cycleTx = activeCycle == null
         ? <FarmTransaction>[]
         : appState.transactionsForCycle(activeCycle.id);
     final summary = ReportService.summarize(cycleTx);
-    final totalPhotos =
-        appState.pestLogs.where((l) => l.photoPath != null).length;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('SiKong • Budidaya Singkong'),
+        title: const Text('SiKong v1.1 • Singkong'),
         actions: [
           IconButton(
-            tooltip: 'Profil Petani & Backup',
+            tooltip: 'Profil & Laporan Lengkap',
             icon: const Icon(Icons.account_circle_outlined),
-            onPressed: () => _showProfileAndBackupSheet(context),
+            onPressed: () => onNavigateTab(4),
           ),
         ],
       ),
@@ -51,7 +50,7 @@ class DashboardScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            _buildFarmerHeader(context, farmer, totalPhotos),
+            _buildFarmerHeader(context, farmer),
             const SizedBox(height: 16),
             _buildCycleSelectorCard(context, activePlot, activeCycle),
             const SizedBox(height: 16),
@@ -71,12 +70,14 @@ class DashboardScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildFarmerHeader(
-    BuildContext context,
-    FarmerProfile? farmer,
-    int totalPhotos,
-  ) {
+  Widget _buildFarmerHeader(BuildContext context, FarmerProfile? farmer) {
     final scheme = Theme.of(context).colorScheme;
+    final photoPath = farmer?.photoPath;
+    final File? photoFile =
+        (!kIsWeb && photoPath != null && File(photoPath).existsSync())
+            ? File(photoPath)
+            : null;
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -92,8 +93,16 @@ class DashboardScreen extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.eco, color: Colors.white, size: 28),
-              const SizedBox(width: 8),
+              CircleAvatar(
+                radius: 22,
+                backgroundColor: Colors.white.withValues(alpha: 0.25),
+                backgroundImage:
+                    photoFile != null ? FileImage(photoFile) : null,
+                child: photoFile != null
+                    ? null
+                    : const Icon(Icons.eco, color: Colors.white, size: 24),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   'Halo, ${farmer?.name ?? 'Petani'}',
@@ -129,14 +138,17 @@ class DashboardScreen extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Wrap(
-            spacing: 12,
+            spacing: 10,
             runSpacing: 8,
             children: [
               _statPill(Icons.landscape, '${appState.plots.length} Petak'),
-              _statPill(Icons.autorenew, '${appState.cycles.length} Siklus'),
               _statPill(
-                Icons.photo_camera,
-                '$totalPhotos Foto AI',
+                Icons.inventory_2,
+                '${appState.inventoryItems.length} Inventaris',
+              ),
+              _statPill(
+                Icons.grass,
+                '${appState.seedStocks.length} Jenis Bibit',
               ),
             ],
           ),
@@ -271,33 +283,51 @@ class DashboardScreen extends StatelessWidget {
   }
 
   Widget _buildQuickActions(BuildContext context) {
-    return Row(
+    return GridView.count(
+      crossAxisCount: 2,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      mainAxisSpacing: 10,
+      crossAxisSpacing: 10,
+      childAspectRatio: 2.2,
       children: [
-        Expanded(
-          child: _quickBtn(
-            context,
-            icon: Icons.calculate,
-            label: 'Kalkulator\nPupuk & Bibit',
-            onTap: () => onNavigateTab(2),
-          ),
+        _quickBtn(
+          context,
+          icon: Icons.calculate,
+          label: 'Kalkulator Pupuk',
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => CalculatorScreen(appState: appState),
+              ),
+            );
+          },
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _quickBtn(
-            context,
-            icon: Icons.bug_report,
-            label: 'Diagnosa\n& Foto AI',
-            onTap: () => onNavigateTab(4),
-          ),
+        _quickBtn(
+          context,
+          icon: Icons.bug_report,
+          label: 'Hama & Foto AI',
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => PestScreen(appState: appState),
+              ),
+            );
+          },
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _quickBtn(
-            context,
-            icon: Icons.account_balance_wallet,
-            label: 'Keuangan\n& Share WA',
-            onTap: () => onNavigateTab(3),
-          ),
+        _quickBtn(
+          context,
+          icon: Icons.inventory_2,
+          label: 'Inventaris & Bibit',
+          onTap: () => onNavigateTab(3),
+        ),
+        _quickBtn(
+          context,
+          icon: Icons.picture_as_pdf,
+          label: 'Ekspor PDF / Excel',
+          onTap: () => onNavigateTab(4),
         ),
       ],
     );
@@ -314,19 +344,23 @@ class DashboardScreen extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
       child: Ink(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
           color: scheme.secondaryContainer.withValues(alpha: 0.55),
           borderRadius: BorderRadius.circular(14),
         ),
-        child: Column(
+        child: Row(
           children: [
-            Icon(icon, color: scheme.primary, size: 28),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            Icon(icon, color: scheme.primary, size: 26),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
           ],
         ),
@@ -354,7 +388,7 @@ class DashboardScreen extends StatelessWidget {
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                 ),
                 TextButton(
-                  onPressed: () => onNavigateTab(3),
+                  onPressed: () => onNavigateTab(2),
                   child: const Text('Detail'),
                 ),
               ],
@@ -493,143 +527,6 @@ class DashboardScreen extends StatelessWidget {
           );
         },
       ),
-    );
-  }
-
-  Future<void> _showProfileAndBackupSheet(BuildContext context) async {
-    final farmer = appState.farmer;
-    final nameCtrl = TextEditingController(text: farmer?.name ?? '');
-    final groupCtrl = TextEditingController(text: farmer?.farmerGroup ?? '');
-    final villageCtrl = TextEditingController(text: farmer?.village ?? '');
-    String tzValue = farmer?.timezone ?? 'Asia/Makassar';
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheetCtx) {
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            return Padding(
-              padding: EdgeInsets.only(
-                left: 16,
-                right: 16,
-                top: 20,
-                bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text(
-                      'Profil Petani & Backup Data',
-                      style:
-                          TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: nameCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Nama Petani',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: groupCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Nama Kelompok Tani',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: villageCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Kampung / Kecamatan / Kabupaten',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    DropdownButtonFormField<String>(
-                      initialValue: tzValue,
-                      decoration: const InputDecoration(
-                        labelText: 'Zona Waktu Pengingat',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'Asia/Jakarta',
-                          child: Text('WIB (Asia/Jakarta)'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'Asia/Makassar',
-                          child: Text('WITA (Asia/Makassar — Kaltim/Kubar)'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'Asia/Jayapura',
-                          child: Text('WIT (Asia/Jayapura)'),
-                        ),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) setModalState(() => tzValue = v);
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    FilledButton(
-                      onPressed: () async {
-                        await appState.updateFarmerProfile(
-                          name: nameCtrl.text,
-                          farmerGroup: groupCtrl.text,
-                          village: villageCtrl.text,
-                          timezone: tzValue,
-                        );
-                        if (ctx.mounted) Navigator.pop(ctx);
-                      },
-                      child: const Text('Simpan Profil'),
-                    ),
-                    const Divider(height: 24),
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        final granted = await NotificationService.instance
-                            .requestPermission();
-                        if (!ctx.mounted) return;
-                        ScaffoldMessenger.of(ctx).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              granted
-                                  ? 'Izin notifikasi pengingat aktif!'
-                                  : 'Aktifkan izin notifikasi di pengaturan HP.',
-                            ),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.notifications_active_outlined),
-                      label: const Text('Aktifkan Izin Notifikasi HP'),
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        final json = await appState.exportBackupJson();
-                        final dateTag =
-                            DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
-                        await BackupService.shareFileContent(
-                          filename: 'sikong_backup_$dateTag.json',
-                          content: json,
-                          message:
-                              'Backup data SiKong ($dateTag). Simpan file ini agar catatan kebun aman sebelum sinkronisasi cloud V2.',
-                        );
-                      },
-                      icon: const Icon(Icons.backup_outlined),
-                      label: const Text('Backup / Ekspor Semua Data (JSON)'),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
     );
   }
 }

@@ -1,0 +1,519 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import '../models/models.dart';
+import '../services/backup_service.dart';
+import '../services/report_service.dart';
+import '../state/app_state.dart';
+
+class InventoryScreen extends StatelessWidget {
+  final AppState appState;
+
+  const InventoryScreen({super.key, required this.appState});
+
+  static const _conditions = [
+    'Baik',
+    'Cukup / Perlu Perawatan',
+    'Rusak Ringan',
+    'Rusak Berat',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final items = appState.inventoryItems;
+
+    return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'fab_inventory',
+        onPressed: () => _showItemDialog(context),
+        icon: const Icon(Icons.add),
+        label: const Text('Tambah Barang'),
+      ),
+      body: items.isEmpty
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.inventory_2_outlined,
+                      size: 56,
+                      color: Colors.grey.shade400,
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Belum ada data inventaris barang.\nTekan "Tambah Barang" untuk mencatat alat & perlengkapan kebun.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 100),
+              children: [
+                Card(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(14, 12, 14, 4),
+                        child: Text(
+                          'Tabel Inventaris Barang (geser ke samping untuk melihat detail)',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.black54,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: DataTable(
+                          columnSpacing: 16,
+                          headingRowColor: WidgetStateProperty.all(
+                            Colors.green.shade50,
+                          ),
+                          columns: const [
+                            DataColumn(label: Text('Foto')),
+                            DataColumn(label: Text('Nama Barang')),
+                            DataColumn(label: Text('Kondisi')),
+                            DataColumn(label: Text('Jml'), numeric: true),
+                            DataColumn(label: Text('Harga'), numeric: true),
+                            DataColumn(label: Text('Subtotal'), numeric: true),
+                            DataColumn(label: Text('Catatan')),
+                            DataColumn(label: Text('Aksi')),
+                          ],
+                          rows: items.map((item) {
+                            final hasPhoto = !kIsWeb &&
+                                item.photoPath != null &&
+                                File(item.photoPath!).existsSync();
+                            return DataRow(
+                              cells: [
+                                DataCell(
+                                  GestureDetector(
+                                    onTap: hasPhoto
+                                        ? () => _showPhotoPreview(
+                                              context,
+                                              item.name,
+                                              item.photoPath!,
+                                            )
+                                        : null,
+                                    child: hasPhoto
+                                        ? ClipRRect(
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                            child: Image.file(
+                                              File(item.photoPath!),
+                                              width: 36,
+                                              height: 36,
+                                              fit: BoxFit.cover,
+                                            ),
+                                          )
+                                        : const Icon(
+                                            Icons.image_not_supported_outlined,
+                                            size: 22,
+                                            color: Colors.grey,
+                                          ),
+                                  ),
+                                ),
+                                DataCell(
+                                  Text(
+                                    item.name,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                DataCell(_conditionBadge(item.condition)),
+                                DataCell(Text('${item.quantity}')),
+                                DataCell(
+                                  Text(
+                                    ReportService.formatRupiah(item.priceIdr),
+                                  ),
+                                ),
+                                DataCell(
+                                  Text(
+                                    ReportService.formatRupiah(
+                                      item.totalPriceIdr,
+                                    ),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                DataCell(
+                                  ConstrainedBox(
+                                    constraints:
+                                        const BoxConstraints(maxWidth: 160),
+                                    child: Text(
+                                      item.note.isEmpty ? '-' : item.note,
+                                      overflow: TextOverflow.ellipsis,
+                                      maxLines: 2,
+                                    ),
+                                  ),
+                                ),
+                                DataCell(
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        tooltip: 'Edit Barang',
+                                        icon: const Icon(
+                                          Icons.edit_outlined,
+                                          size: 20,
+                                        ),
+                                        onPressed: () => _showItemDialog(
+                                          context,
+                                          existing: item,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Hapus Barang',
+                                        icon: const Icon(
+                                          Icons.delete_outline,
+                                          size: 20,
+                                          color: Colors.red,
+                                        ),
+                                        onPressed: () =>
+                                            _confirmDelete(context, item),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                // Ringkasan Total Harga Inventaris tepat di bawah tabel
+                Card(
+                  color: Colors.green.shade50,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: Colors.green.shade300),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Total Jenis / Unit (${items.length} jenis)',
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                            Text(
+                              '${appState.totalInventoryUnits} unit',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Divider(height: 16),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'TOTAL HARGA INVENTARIS',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                              ),
+                            ),
+                            Text(
+                              ReportService.formatRupiah(
+                                appState.totalInventoryValue,
+                              ),
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 18,
+                                color: Colors.green.shade900,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+
+  Widget _conditionBadge(String condition) {
+    Color bg = Colors.green.shade100;
+    if (condition.contains('Rusak Berat')) {
+      bg = Colors.red.shade100;
+    } else if (condition.contains('Rusak')) {
+      bg = Colors.orange.shade100;
+    } else if (condition.contains('Cukup')) {
+      bg = Colors.amber.shade100;
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(condition, style: const TextStyle(fontSize: 11)),
+    );
+  }
+
+  void _showPhotoPreview(BuildContext context, String title, String path) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Image.file(File(path), fit: BoxFit.contain),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Tutup'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showItemDialog(
+    BuildContext context, {
+    InventoryItem? existing,
+  }) async {
+    final isEdit = existing != null;
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final priceCtrl = TextEditingController(
+      text: existing != null ? existing.priceIdr.round().toString() : '',
+    );
+    final qtyCtrl = TextEditingController(
+      text: existing != null ? existing.quantity.toString() : '1',
+    );
+    final noteCtrl = TextEditingController(text: existing?.note ?? '');
+    String condition =
+        (existing != null && _conditions.contains(existing.condition))
+            ? existing.condition
+            : _conditions.first;
+    String? tempPhotoPath = existing?.photoPath;
+    final picker = ImagePicker();
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          Future<void> pickImage(ImageSource src) async {
+            try {
+              final picked = await picker.pickImage(
+                source: src,
+                maxWidth: 1280,
+                imageQuality: 85,
+              );
+              if (picked != null) {
+                setDialogState(() => tempPhotoPath = picked.path);
+              }
+            } catch (_) {
+              // Abaikan jika perangkat tidak mendukung kamera
+            }
+          }
+
+          final currentPath = tempPhotoPath;
+          final File? previewFile =
+              (!kIsWeb && currentPath != null && File(currentPath).existsSync())
+                  ? File(currentPath)
+                  : null;
+
+          return AlertDialog(
+            title: Text(
+              isEdit ? 'Edit Inventaris Barang' : 'Tambah Inventaris Barang',
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Nama Barang (mis. Cangkul / Sprayer)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: TextField(
+                          controller: priceCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Harga Satuan (Rp)',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 2,
+                        child: TextField(
+                          controller: qtyCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Jumlah',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey(condition),
+                    initialValue: condition,
+                    decoration: const InputDecoration(
+                      labelText: 'Kondisi Barang',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: _conditions
+                        .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setDialogState(() => condition = v);
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: noteCtrl,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                      labelText: 'Catatan (opsional)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Foto Barang (opsional)',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => pickImage(ImageSource.camera),
+                          icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                          label: const Text('Kamera'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => pickImage(ImageSource.gallery),
+                          icon: const Icon(Icons.photo_outlined, size: 18),
+                          label: const Text('Galeri'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (previewFile != null) ...[
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.file(
+                        previewFile,
+                        height: 110,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Batal'),
+              ),
+              FilledButton(
+                onPressed: () async {
+                  final name = nameCtrl.text.trim();
+                  if (name.isEmpty) return;
+                  final cleanPrice = priceCtrl.text
+                      .replaceAll('.', '')
+                      .replaceAll(',', '')
+                      .trim();
+                  final price = double.tryParse(cleanPrice) ?? 0;
+                  final qty = int.tryParse(qtyCtrl.text.trim()) ?? 1;
+
+                  final pickedPath = tempPhotoPath;
+                  String? finalPhoto = pickedPath;
+                  if (pickedPath != null &&
+                      pickedPath != existing?.photoPath) {
+                    finalPhoto = await BackupService.savePhotoPermanently(
+                      sourcePath: pickedPath,
+                      subfolder: 'sikong_inventory_photos',
+                      prefix: name,
+                    );
+                  }
+
+                  await appState.saveInventoryItem(
+                    existingId: existing?.id,
+                    name: name,
+                    priceIdr: price < 0 ? 0 : price,
+                    quantity: qty <= 0 ? 1 : qty,
+                    condition: condition,
+                    note: noteCtrl.text,
+                    photoPath: finalPhoto,
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+                child: Text(isEdit ? 'Simpan' : 'Tambah'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _confirmDelete(BuildContext context, InventoryItem item) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Barang Inventaris?'),
+        content: Text('Barang "${item.name}" akan dihapus dari inventaris.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await appState.deleteInventoryItem(item.id);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Barang inventaris dihapus.')),
+        );
+      }
+    }
+  }
+}
