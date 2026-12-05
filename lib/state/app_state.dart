@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 import '../data/database_helper.dart';
@@ -9,14 +11,38 @@ class AppState extends ChangeNotifier {
   static const _uuid = Uuid();
 
   bool isLoading = true;
+  bool isAuthenticated = true;
+
   FarmerProfile? farmer;
   List<Plot> plots = [];
   List<PlantingCycle> cycles = [];
   List<ScheduleTask> tasks = [];
   List<FarmTransaction> transactions = [];
   List<PestLog> pestLogs = [];
+  List<InventoryItem> inventoryItems = [];
+  List<SeedStock> seedStocks = [];
 
   String? selectedCycleId;
+
+  static String hashPassword(String plain) {
+    if (plain.isEmpty) return '';
+    return sha256.convert(utf8.encode(plain)).toString();
+  }
+
+  double get totalPlotsAreaHa =>
+      plots.fold<double>(0, (sum, p) => sum + p.areaHa);
+
+  double get totalInventoryValue =>
+      inventoryItems.fold<double>(0, (sum, item) => sum + item.totalPriceIdr);
+
+  int get totalInventoryUnits =>
+      inventoryItems.fold<int>(0, (sum, item) => sum + item.quantity);
+
+  double get totalSeedValue =>
+      seedStocks.fold<double>(0, (sum, s) => sum + s.totalPriceIdr);
+
+  int get totalSeedQuantity =>
+      seedStocks.fold<int>(0, (sum, s) => sum + s.quantity);
 
   PlantingCycle? get activeCycle {
     if (cycles.isEmpty) return null;
@@ -54,6 +80,9 @@ class AppState extends ChangeNotifier {
 
     await refreshAll();
     if (farmer != null) {
+      if (farmer!.requireLogin && farmer!.passwordHash.isNotEmpty) {
+        isAuthenticated = false;
+      }
       await NotificationService.instance.init(timezoneName: farmer!.timezone);
       await _syncNotifications();
     }
@@ -69,6 +98,8 @@ class AppState extends ChangeNotifier {
     tasks = await _db.getTasks();
     transactions = await _db.getTransactions();
     pestLogs = await _db.getPestLogs();
+    inventoryItems = await _db.getInventoryItems();
+    seedStocks = await _db.getSeedStocks();
 
     if (cycles.isEmpty) {
       selectedCycleId = null;
@@ -82,6 +113,27 @@ class AppState extends ChangeNotifier {
   void selectCycle(String cycleId) {
     selectedCycleId = cycleId;
     notifyListeners();
+  }
+
+  bool login(String username, String password) {
+    final current = farmer;
+    if (current == null) return false;
+    final userOk =
+        username.trim().toLowerCase() == current.username.trim().toLowerCase();
+    final passOk = hashPassword(password) == current.passwordHash;
+    if (userOk && passOk) {
+      isAuthenticated = true;
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
+  void logout() {
+    if (farmer != null && farmer!.passwordHash.isNotEmpty) {
+      isAuthenticated = false;
+      notifyListeners();
+    }
   }
 
   Future<void> _syncNotifications() async {
@@ -103,13 +155,31 @@ class AppState extends ChangeNotifier {
     required String farmerGroup,
     required String village,
     required String timezone,
+    double? totalLandHa,
+    String? photoPath,
+    String? username,
+    String? newPassword,
+    bool? requireLogin,
   }) async {
     final current = farmer ?? await _db.getFarmerProfile();
+    final resolvedHash = (newPassword != null && newPassword.isNotEmpty)
+        ? hashPassword(newPassword)
+        : current.passwordHash;
+    final resolvedRequireLogin =
+        resolvedHash.isEmpty ? false : (requireLogin ?? current.requireLogin);
+
     final updated = current.copyWith(
       name: name.trim(),
       farmerGroup: farmerGroup.trim(),
       village: village.trim(),
       timezone: timezone,
+      totalLandHa: totalLandHa ?? current.totalLandHa,
+      photoPath: photoPath ?? current.photoPath,
+      username: (username != null && username.trim().isNotEmpty)
+          ? username.trim()
+          : current.username,
+      passwordHash: resolvedHash,
+      requireLogin: resolvedRequireLogin,
     );
     await _db.saveFarmerProfile(updated);
     NotificationService.instance.setTimezone(timezone);
@@ -332,6 +402,66 @@ class AppState extends ChangeNotifier {
 
   Future<void> deletePestLog(String logId) async {
     await _db.softDeletePestLog(logId);
+    await refreshAll();
+  }
+
+  // ---------------- INVENTORY ITEMS ----------------
+
+  Future<void> saveInventoryItem({
+    String? existingId,
+    required String name,
+    required double priceIdr,
+    required int quantity,
+    required String condition,
+    required String note,
+    String? photoPath,
+  }) async {
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    final item = InventoryItem(
+      id: existingId ?? _uuid.v4(),
+      name: name.trim(),
+      priceIdr: priceIdr,
+      quantity: quantity,
+      condition: condition,
+      note: note.trim(),
+      photoPath: photoPath,
+      updatedAt: nowIso,
+    );
+    await _db.upsertInventoryItem(item);
+    await refreshAll();
+  }
+
+  Future<void> deleteInventoryItem(String id) async {
+    await _db.softDeleteInventoryItem(id);
+    await refreshAll();
+  }
+
+  // ---------------- SEED STOCKS ----------------
+
+  Future<void> saveSeedStock({
+    String? existingId,
+    required String seedType,
+    required int quantity,
+    required String origin,
+    required double priceIdr,
+    required String condition,
+  }) async {
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    final stock = SeedStock(
+      id: existingId ?? _uuid.v4(),
+      seedType: seedType.trim(),
+      quantity: quantity,
+      origin: origin.trim(),
+      priceIdr: priceIdr,
+      condition: condition,
+      updatedAt: nowIso,
+    );
+    await _db.upsertSeedStock(stock);
+    await refreshAll();
+  }
+
+  Future<void> deleteSeedStock(String id) async {
+    await _db.softDeleteSeedStock(id);
     await refreshAll();
   }
 
