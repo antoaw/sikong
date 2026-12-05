@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 import '../data/database_helper.dart';
 import '../models/models.dart';
+import '../services/cloud_sync_service.dart';
 import '../services/notification_service.dart';
 
 class AppState extends ChangeNotifier {
@@ -21,6 +22,13 @@ class AppState extends ChangeNotifier {
   List<PestLog> pestLogs = [];
   List<InventoryItem> inventoryItems = [];
   List<SeedStock> seedStocks = [];
+  List<BuyerPrice> buyerPrices = [];
+  List<GroupMember> groupMembers = [];
+
+  String supabaseUrl = '';
+  String supabaseAnonKey = '';
+  String lastSyncedAt = '';
+  int pendingSyncCount = 0;
 
   String? selectedCycleId;
 
@@ -31,6 +39,10 @@ class AppState extends ChangeNotifier {
 
   double get totalPlotsAreaHa =>
       plots.fold<double>(0, (sum, p) => sum + p.areaHa);
+
+  double get totalGroupAreaHa =>
+      totalPlotsAreaHa +
+      groupMembers.fold<double>(0, (sum, m) => sum + m.areaHa);
 
   double get totalInventoryValue =>
       inventoryItems.fold<double>(0, (sum, item) => sum + item.totalPriceIdr);
@@ -100,6 +112,13 @@ class AppState extends ChangeNotifier {
     pestLogs = await _db.getPestLogs();
     inventoryItems = await _db.getInventoryItems();
     seedStocks = await _db.getSeedStocks();
+    buyerPrices = await _db.getBuyerPrices();
+    groupMembers = await _db.getGroupMembers();
+
+    supabaseUrl = await _db.getSetting('supabase_url');
+    supabaseAnonKey = await _db.getSetting('supabase_anon_key');
+    lastSyncedAt = await _db.getSetting('last_synced_at');
+    pendingSyncCount = await _db.countPendingSyncRecords();
 
     if (cycles.isEmpty) {
       selectedCycleId = null;
@@ -187,7 +206,7 @@ class AppState extends ChangeNotifier {
     await _syncNotifications();
   }
 
-  // ---------------- PLOTS & CYCLES ----------------
+  // ---------------- PLOTS & CYCLES (+ MUTASI STOK BIBIT) ----------------
 
   Future<void> savePlot({
     String? existingId,
@@ -227,6 +246,8 @@ class AppState extends ChangeNotifier {
     required int spacingColCm,
     required DateTime plantingDate,
     required String targetUsage,
+    String? deductSeedStockId,
+    int deductSeedQty = 0,
   }) async {
     final nowIso = DateTime.now().toUtc().toIso8601String();
     final cycle = PlantingCycle(
@@ -243,6 +264,19 @@ class AppState extends ChangeNotifier {
       updatedAt: nowIso,
     );
     await _db.createCycleWithSchedule(cycle: cycle, areaHa: plot.areaHa);
+
+    // Mutasi stok bibit otomatis jika petani memilih ambil dari stok jenis bibit
+    if (deductSeedStockId != null && deductSeedQty > 0) {
+      for (final stock in seedStocks) {
+        if (stock.id == deductSeedStockId) {
+          final remaining =
+              (stock.quantity - deductSeedQty).clamp(0, stock.quantity);
+          await _db.upsertSeedStock(stock.copyWith(quantity: remaining));
+          break;
+        }
+      }
+    }
+
     selectedCycleId = cycle.id;
     await refreshAll();
     await _syncNotifications();
@@ -336,9 +370,10 @@ class AppState extends ChangeNotifier {
     await refreshAll();
   }
 
-  // ---------------- TRANSACTIONS ----------------
+  // ---------------- TRANSACTIONS (TAMBAH + EDIT + HAPUS) ----------------
 
-  Future<void> addTransaction({
+  Future<void> saveTransaction({
+    String? existingId,
     required String cycleId,
     required String type,
     required String category,
@@ -350,7 +385,7 @@ class AppState extends ChangeNotifier {
   }) async {
     final nowIso = DateTime.now().toUtc().toIso8601String();
     final tx = FarmTransaction(
-      id: _uuid.v4(),
+      id: existingId ?? _uuid.v4(),
       cycleId: cycleId,
       type: type,
       category: category,
@@ -361,7 +396,7 @@ class AppState extends ChangeNotifier {
       note: note.trim(),
       updatedAt: nowIso,
     );
-    await _db.insertTransaction(tx);
+    await _db.upsertTransaction(tx);
     await refreshAll();
   }
 
@@ -465,7 +500,99 @@ class AppState extends ChangeNotifier {
     await refreshAll();
   }
 
-  // ---------------- BACKUP ----------------
+  // ---------------- BUYER PRICES ----------------
+
+  Future<void> saveBuyerPrice({
+    String? existingId,
+    required String buyerName,
+    required String productType,
+    required double pricePerKg,
+    required String location,
+    required String whatsappPhone,
+    required DateTime recordedAt,
+    required String note,
+  }) async {
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    final item = BuyerPrice(
+      id: existingId ?? _uuid.v4(),
+      buyerName: buyerName.trim(),
+      productType: productType,
+      pricePerKg: pricePerKg,
+      location: location.trim(),
+      whatsappPhone: whatsappPhone.trim(),
+      recordedAt: recordedAt,
+      note: note.trim(),
+      updatedAt: nowIso,
+    );
+    await _db.upsertBuyerPrice(item);
+    await refreshAll();
+  }
+
+  Future<void> deleteBuyerPrice(String id) async {
+    await _db.softDeleteBuyerPrice(id);
+    await refreshAll();
+  }
+
+  // ---------------- GROUP MEMBERS ----------------
+
+  Future<void> saveGroupMember({
+    String? existingId,
+    required String memberName,
+    required double areaHa,
+    required String variety,
+    required DateTime plantingDate,
+    required double estimatedHarvestTon,
+    required String whatsappPhone,
+    required String note,
+  }) async {
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    final member = GroupMember(
+      id: existingId ?? _uuid.v4(),
+      memberName: memberName.trim(),
+      areaHa: areaHa,
+      variety: variety.trim(),
+      plantingDate:
+          DateTime(plantingDate.year, plantingDate.month, plantingDate.day),
+      estimatedHarvestTon: estimatedHarvestTon,
+      whatsappPhone: whatsappPhone.trim(),
+      note: note.trim(),
+      updatedAt: nowIso,
+    );
+    await _db.upsertGroupMember(member);
+    await refreshAll();
+  }
+
+  Future<void> deleteGroupMember(String id) async {
+    await _db.softDeleteGroupMember(id);
+    await refreshAll();
+  }
+
+  // ---------------- CLOUD SYNC & BACKUP RESTORE ----------------
+
+  Future<void> saveCloudConfig({
+    required String url,
+    required String anonKey,
+  }) async {
+    await _db.setSetting('supabase_url', url.trim());
+    await _db.setSetting('supabase_anon_key', anonKey.trim());
+    await refreshAll();
+  }
+
+  Future<CloudSyncResult> syncToCloudNow() async {
+    final result = await CloudSyncService.pushPendingToSupabase(
+      supabaseUrl: supabaseUrl,
+      anonKey: supabaseAnonKey,
+    );
+    await refreshAll();
+    return result;
+  }
 
   Future<String> exportBackupJson() => _db.exportAllDataAsJson();
+
+  Future<int> restoreBackupJson(String jsonContent) async {
+    final count = await _db.importAllDataFromJson(jsonContent);
+    await refreshAll();
+    await _syncNotifications();
+    return count;
+  }
 }
