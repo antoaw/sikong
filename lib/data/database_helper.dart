@@ -381,6 +381,17 @@ class DatabaseHelper {
     );
   }
 
+  Future<void> softDeleteTask(String taskId) async {
+    final db = await database;
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    await db.update(
+      'schedule_tasks',
+      {'deleted_at': nowIso, 'updated_at': nowIso, 'sync_status': 'pending'},
+      where: 'id = ?',
+      whereArgs: [taskId],
+    );
+  }
+
   // ---------------- TRANSACTIONS ----------------
 
   Future<List<FarmTransaction>> getTransactions({String? cycleId}) async {
