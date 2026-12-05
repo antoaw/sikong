@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sikong/models/models.dart';
 import 'package:sikong/services/calculator_service.dart';
 import 'package:sikong/services/diagnosis_service.dart';
+import 'package:sikong/services/export_service.dart';
 import 'package:sikong/services/report_service.dart';
 import 'package:sikong/services/schedule_service.dart';
 
@@ -56,7 +58,10 @@ void main() {
 
       expect(tasks.length, greaterThanOrEqualTo(12));
       expect(tasks.first.dueDate, DateTime(2026, 5, 18));
-      expect(tasks.last.dueDate, DateTime(2026, 6, 1).add(const Duration(days: 300)));
+      expect(
+        tasks.last.dueDate,
+        DateTime(2026, 6, 1).add(const Duration(days: 300)),
+      );
     });
   });
 
@@ -73,8 +78,9 @@ void main() {
     });
   });
 
-  group('ReportService', () {
-    test('menghitung untung rugi dan memformat laporan WhatsApp', () {
+  group('ReportService & ExportService', () {
+    test('menghitung untung rugi, inventaris, bibit, dan menghasilkan PDF + Excel valid',
+        () async {
       final nowIso = DateTime.now().toUtc().toIso8601String();
       final farmer = FarmerProfile(
         id: 'f-1',
@@ -82,6 +88,8 @@ void main() {
         farmerGroup: 'Kelompok Tani Dilang Puti',
         village: 'Dilang Puti',
         timezone: 'Asia/Makassar',
+        totalLandHa: 0.5,
+        username: 'anto',
         updatedAt: nowIso,
       );
       final plot = Plot(
@@ -122,6 +130,31 @@ void main() {
           updatedAt: nowIso,
         ),
       ];
+      final inv = [
+        InventoryItem(
+          id: 'inv-1',
+          name: 'Sprayer 16L',
+          priceIdr: 350000,
+          quantity: 2,
+          condition: 'Baik',
+          note: 'Siap pakai',
+          updatedAt: nowIso,
+        ),
+      ];
+      final seeds = [
+        SeedStock(
+          id: 'seed-1',
+          seedType: 'Singkong Mentega',
+          quantity: 500,
+          origin: 'Kebun Sendiri',
+          priceIdr: 500,
+          condition: 'Sangat Baik (Sehat)',
+          updatedAt: nowIso,
+        ),
+      ];
+
+      expect(inv.first.totalPriceIdr, 700000);
+      expect(seeds.first.totalPriceIdr, 250000);
 
       final summary = ReportService.summarize(txs);
       expect(summary.totalExpense, 2500000);
@@ -129,15 +162,39 @@ void main() {
       expect(summary.netProfit, 9500000);
       expect(summary.totalHarvestKg, 8000);
 
-      final waText = ReportService.formatWhatsAppReport(
+      final cyclePdf = await ExportService.generateCycleFinancePdf(
         farmer: farmer,
         plot: plot,
         cycle: cycle,
         transactions: txs,
       );
-      expect(waText, contains('Anto'));
-      expect(waText, contains('Kebun Utama'));
-      expect(waText, contains('UNTUNG BERSIH'));
+      expect(ascii.decode(cyclePdf.sublist(0, 4)), '%PDF');
+
+      final fullPdf = await ExportService.generateFullReportPdf(
+        farmer: farmer,
+        plots: [plot],
+        cycles: [cycle],
+        transactions: txs,
+        inventoryItems: inv,
+        seedStocks: seeds,
+        pestLogs: const [],
+      );
+      expect(ascii.decode(fullPdf.sublist(0, 4)), '%PDF');
+
+      final fullXlsx = ExportService.generateFullReportExcel(
+        farmer: farmer,
+        plots: [plot],
+        cycles: [cycle],
+        transactions: txs,
+        inventoryItems: inv,
+        seedStocks: seeds,
+        pestLogs: const [],
+      );
+      expect(fullXlsx[0], 0x50); // 'P'
+      expect(fullXlsx[1], 0x4B); // 'K'
+      final rawText = utf8.decode(fullXlsx, allowMalformed: true);
+      expect(rawText, contains('TOTAL HARGA INVENTARIS'));
+      expect(rawText, contains('Singkong Mentega'));
     });
   });
 }
