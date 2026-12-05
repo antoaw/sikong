@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -27,6 +28,8 @@ class _PestScreenState extends State<PestScreen> {
   String? _pickedTempPath;
   String? _manualAiLabel;
 
+  static const _targetPhotosPerClass = 30;
+
   @override
   void dispose() {
     _noteCtrl.dispose();
@@ -48,7 +51,8 @@ class _PestScreenState extends State<PestScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Tidak dapat mengakses kamera/galeri pada perangkat ini.'),
+          content:
+              Text('Tidak dapat mengakses kamera/galeri pada perangkat ini.'),
         ),
       );
     }
@@ -63,10 +67,11 @@ class _PestScreenState extends State<PestScreen> {
     final suspected = top?.rule.name ?? 'Pengamatan Lapangan (Belum Pasti)';
     final score = top?.scorePercent ?? 0;
 
+    final tempPath = _pickedTempPath;
     String? savedPhotoPath;
-    if (_pickedTempPath != null) {
+    if (tempPath != null) {
       savedPhotoPath = await BackupService.savePestPhotoPermanently(
-        sourcePath: _pickedTempPath!,
+        sourcePath: tempPath,
         aiLabel: aiLabel,
       );
     }
@@ -102,6 +107,35 @@ class _PestScreenState extends State<PestScreen> {
     );
   }
 
+  Future<void> _exportAiDatasetManifest() async {
+    final photoLogs =
+        widget.appState.pestLogs.where((l) => l.photoPath != null).toList();
+    final manifest = {
+      'app': 'SiKong AI Dataset Manifest',
+      'exported_at': DateTime.now().toUtc().toIso8601String(),
+      'target_per_class': _targetPhotosPerClass,
+      'total_labeled_photos': photoLogs.length,
+      'samples': photoLogs
+          .map((l) => {
+                'id': l.id,
+                'label': l.aiLabel,
+                'suspected_pest': l.suspectedPest,
+                'observed_at': l.observedAt.toIso8601String(),
+                'photo_path': l.photoPath,
+                'symptoms': l.symptomIds,
+                'note': l.note,
+              })
+          .toList(),
+    };
+    final jsonStr = const JsonEncoder.withIndent('  ').convert(manifest);
+    final tag = DateFormat('yyyyMMdd').format(DateTime.now());
+    await BackupService.shareFileContent(
+      filename: 'sikong_ai_dataset_manifest_$tag.json',
+      content: jsonStr,
+      message: 'Manifest Dataset Foto AI SiKong (${photoLogs.length} foto).',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cycle = widget.appState.activeCycle;
@@ -121,7 +155,7 @@ class _PestScreenState extends State<PestScreen> {
               const Tab(icon: Icon(Icons.search), text: 'Diagnosa Gejala'),
               Tab(
                 icon: const Icon(Icons.photo_library_outlined),
-                text: 'Riwayat & Foto ($totalAiPhotos)',
+                text: 'Dataset AI ($totalAiPhotos)',
               ),
             ],
           ),
@@ -139,6 +173,7 @@ class _PestScreenState extends State<PestScreen> {
   Widget _buildDiagnosisTab(PlantingCycle? cycle) {
     final matches = DiagnosisService.diagnose(_selectedSymptoms);
     final topLabel = matches.isNotEmpty ? matches.first.rule.aiLabel : null;
+    final currentTemp = _pickedTempPath;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -209,7 +244,7 @@ class _PestScreenState extends State<PestScreen> {
         ),
         const SizedBox(height: 6),
         const Text(
-          'Foto yang disimpan di sini akan diberi label gejala dan tersimpan lokal di HP untuk melatih AI deteksi penyakit di V2.',
+          'Foto yang disimpan di sini akan diberi label gejala dan tersimpan lokal di HP untuk melatih model AI TFLite deteksi penyakit di V2.',
           style: TextStyle(fontSize: 12, color: Colors.black54),
         ),
         const SizedBox(height: 10),
@@ -232,7 +267,7 @@ class _PestScreenState extends State<PestScreen> {
             ),
           ],
         ),
-        if (_pickedTempPath != null) ...[
+        if (currentTemp != null) ...[
           const SizedBox(height: 10),
           ClipRRect(
             borderRadius: BorderRadius.circular(12),
@@ -242,7 +277,7 @@ class _PestScreenState extends State<PestScreen> {
                     title: Text('Foto terpilih'),
                   )
                 : Image.file(
-                    File(_pickedTempPath!),
+                    File(currentTemp),
                     height: 180,
                     width: double.infinity,
                     fit: BoxFit.cover,
@@ -339,10 +374,7 @@ class _PestScreenState extends State<PestScreen> {
                 ),
               ],
             ),
-            Text(
-              rule.summary,
-              style: const TextStyle(fontSize: 13),
-            ),
+            Text(rule.summary, style: const TextStyle(fontSize: 13)),
             const SizedBox(height: 8),
             const Text(
               'Langkah Penanganan:',
@@ -371,23 +403,94 @@ class _PestScreenState extends State<PestScreen> {
 
   Widget _buildHistoryTab(List<PestLog> logs, int totalAiPhotos) {
     final dateFmt = DateFormat('dd MMM yyyy, HH:mm');
+    final countsByLabel = <String, int>{};
+    for (final l in widget.appState.pestLogs) {
+      if (l.photoPath != null) {
+        countsByLabel[l.aiLabel] = (countsByLabel[l.aiLabel] ?? 0) + 1;
+      }
+    }
+
+    final trackedClasses = [
+      ...kPestRules.map((r) => (label: r.aiLabel, title: r.name)),
+      (label: 'sehat', title: 'Tanaman Sehat'),
+    ];
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Card(
           color: Colors.green.shade50,
           child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Icon(Icons.auto_awesome, color: Colors.green.shade800),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Tabungan dataset AI lokal: $totalAiPhotos foto berlabel tersimpan di perangkat ini. '
-                    'Saat V2 hadir, foto ini dapat disinkronkan ke cloud untuk melatih AI deteksi penyakit lokal.',
-                    style: const TextStyle(fontSize: 12),
-                  ),
+                Row(
+                  children: [
+                    Icon(Icons.auto_awesome, color: Colors.green.shade800),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Progres Kesiapan Dataset AI ($totalAiPhotos foto)',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Target awal: 30 foto per kategori dari kebun lokal agar model TFLite akurat tanpa internet.',
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                ),
+                const SizedBox(height: 10),
+                ...trackedClasses.map((cls) {
+                  final count = countsByLabel[cls.label] ?? 0;
+                  final ratio = (count / _targetPhotosPerClass).clamp(0.0, 1.0);
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                cls.title,
+                                style: const TextStyle(fontSize: 11),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            Text(
+                              '$count / $_targetPhotosPerClass',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: ratio,
+                            minHeight: 6,
+                            backgroundColor: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: totalAiPhotos == 0 ? null : _exportAiDatasetManifest,
+                  icon: const Icon(Icons.download_outlined, size: 18),
+                  label: const Text('Ekspor Manifest Dataset AI (JSON)'),
                 ),
               ],
             ),
@@ -405,21 +508,23 @@ class _PestScreenState extends State<PestScreen> {
           )
         else
           ...logs.map((log) {
-            final hasPhoto = !kIsWeb &&
-                log.photoPath != null &&
-                File(log.photoPath!).existsSync();
+            final photoPath = log.photoPath;
+            final File? photoFile =
+                (!kIsWeb && photoPath != null && File(photoPath).existsSync())
+                    ? File(photoPath)
+                    : null;
             return Card(
               margin: const EdgeInsets.only(bottom: 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (hasPhoto)
+                  if (photoFile != null)
                     ClipRRect(
                       borderRadius: const BorderRadius.vertical(
                         top: Radius.circular(12),
                       ),
                       child: Image.file(
-                        File(log.photoPath!),
+                        photoFile,
                         height: 160,
                         width: double.infinity,
                         fit: BoxFit.cover,

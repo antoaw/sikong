@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/models.dart';
+import '../services/calculator_service.dart';
 import '../state/app_state.dart';
 
 class PlotsScreen extends StatelessWidget {
@@ -79,8 +80,11 @@ class PlotsScreen extends StatelessWidget {
                 ),
                 IconButton(
                   tooltip: 'Hapus Petak',
-                  icon: const Icon(Icons.delete_outline,
-                      size: 20, color: Colors.red),
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    size: 20,
+                    color: Colors.red,
+                  ),
                   onPressed: () => _confirmDeletePlot(context, plot),
                 ),
               ],
@@ -304,6 +308,7 @@ class PlotsScreen extends StatelessWidget {
   }
 
   Future<void> _showNewCycleDialog(BuildContext context, Plot plot) async {
+    final est = CalculatorService.calculate(areaHa: plot.areaHa);
     final nameCtrl = TextEditingController(
       text: 'Musim Tanam ${DateTime.now().year}',
     );
@@ -312,7 +317,13 @@ class PlotsScreen extends StatelessWidget {
     final colCtrl = TextEditingController(text: '80');
     final usageCtrl =
         TextEditingController(text: 'Pakan ternak, keripik & jual mentah');
+    final deductQtyCtrl =
+        TextEditingController(text: est.baseCuttings.toString());
     DateTime plantingDate = DateTime.now();
+    String? selectedSeedId;
+
+    final availableSeeds =
+        appState.seedStocks.where((s) => s.quantity > 0).toList();
 
     await showDialog<void>(
       context: context,
@@ -391,6 +402,54 @@ class PlotsScreen extends StatelessWidget {
                       border: OutlineInputBorder(),
                     ),
                   ),
+                  if (availableSeeds.isNotEmpty) ...[
+                    const Divider(height: 20),
+                    DropdownButtonFormField<String?>(
+                      key: ValueKey(selectedSeedId),
+                      initialValue: selectedSeedId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Potong dari Stok Bibit (opsional)',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: [
+                        const DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text('Tidak memotong stok bibit'),
+                        ),
+                        ...availableSeeds.map(
+                          (s) => DropdownMenuItem<String?>(
+                            value: s.id,
+                            child: Text(
+                              '${s.seedType} (stok: ${s.quantity})',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        setDialogState(() {
+                          selectedSeedId = v;
+                          if (v != null) {
+                            final found = availableSeeds
+                                .firstWhere((s) => s.id == v);
+                            varietyCtrl.text = found.seedType;
+                          }
+                        });
+                      },
+                    ),
+                    if (selectedSeedId != null) ...[
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: deductQtyCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Jumlah Bibit yang Dipakai (stek)',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ],
+                  ],
                 ],
               ),
             ),
@@ -402,6 +461,7 @@ class PlotsScreen extends StatelessWidget {
               FilledButton(
                 onPressed: () async {
                   if (nameCtrl.text.trim().isEmpty) return;
+                  final deductQty = int.tryParse(deductQtyCtrl.text.trim()) ?? 0;
                   await appState.createCycle(
                     plot: plot,
                     name: nameCtrl.text,
@@ -410,6 +470,8 @@ class PlotsScreen extends StatelessWidget {
                     spacingColCm: int.tryParse(colCtrl.text) ?? 80,
                     plantingDate: plantingDate,
                     targetUsage: usageCtrl.text,
+                    deductSeedStockId: selectedSeedId,
+                    deductSeedQty: selectedSeedId != null ? deductQty : 0,
                   );
                   if (ctx.mounted) Navigator.pop(ctx);
                 },

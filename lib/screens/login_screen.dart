@@ -65,17 +65,12 @@ class _LoginScreenState extends State<LoginScreen> {
                     children: [
                       Center(
                         child: CircleAvatar(
-                          radius: 40,
+                          radius: 42,
                           backgroundColor: Colors.green.shade100,
-                          backgroundImage:
-                              photoFile != null ? FileImage(photoFile) : null,
-                          child: photoFile != null
-                              ? null
-                              : Icon(
-                                  Icons.eco,
-                                  size: 40,
-                                  color: Colors.green.shade800,
-                                ),
+                          backgroundImage: photoFile != null
+                              ? FileImage(photoFile)
+                              : const AssetImage('assets/icon/sikong_icon.png')
+                                  as ImageProvider,
                         ),
                       ),
                       const SizedBox(height: 12),

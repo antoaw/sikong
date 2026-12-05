@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/models.dart';
@@ -41,7 +42,7 @@ class FinanceScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Keuangan & Untung-Rugi'),
+        title: const Text('Keuangan & Grafik'),
         actions: [
           if (cycle != null)
             IconButton(
@@ -83,7 +84,7 @@ class FinanceScreen extends StatelessWidget {
                         style: FilledButton.styleFrom(
                           backgroundColor: Colors.orange.shade800,
                         ),
-                        onPressed: () => _showAddTxDialog(
+                        onPressed: () => _showTxDialog(
                           context,
                           cycle: cycle,
                           isIncome: false,
@@ -98,7 +99,7 @@ class FinanceScreen extends StatelessWidget {
                         style: FilledButton.styleFrom(
                           backgroundColor: Colors.green.shade700,
                         ),
-                        onPressed: () => _showAddTxDialog(
+                        onPressed: () => _showTxDialog(
                           context,
                           cycle: cycle,
                           isIncome: true,
@@ -109,9 +110,17 @@ class FinanceScreen extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (summary.expenseByCategory.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  _buildExpenseBreakdownChart(summary),
+                ],
+                if (appState.cycles.length > 1) ...[
+                  const SizedBox(height: 14),
+                  _buildCycleComparisonChart(),
+                ],
                 const SizedBox(height: 16),
                 const Text(
-                  'Riwayat Transaksi Siklus Ini',
+                  'Riwayat Transaksi (ketuk untuk edit)',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                 ),
                 const SizedBox(height: 8),
@@ -127,7 +136,7 @@ class FinanceScreen extends StatelessWidget {
                     ),
                   )
                 else
-                  ...txList.map((tx) => _buildTxTile(context, tx)),
+                  ...txList.map((tx) => _buildTxTile(context, cycle, tx)),
               ],
             ),
     );
@@ -233,6 +242,180 @@ class FinanceScreen extends StatelessWidget {
     );
   }
 
+  Widget _buildExpenseBreakdownChart(ProfitLossSummary summary) {
+    final entries = summary.expenseByCategory.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final total = summary.totalExpense <= 0 ? 1.0 : summary.totalExpense;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.bar_chart, color: Colors.orange),
+                SizedBox(width: 8),
+                Text(
+                  'Grafik Porsi Biaya Siklus Ini',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ...entries.map((entry) {
+              final ratio = (entry.value / total).clamp(0.0, 1.0);
+              final pct = (ratio * 100).round();
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(entry.key, style: const TextStyle(fontSize: 12)),
+                        Text(
+                          '${ReportService.formatRupiah(entry.value)} ($pct%)',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: ratio,
+                        minHeight: 8,
+                        backgroundColor: Colors.grey.shade200,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          Colors.orange.shade700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCycleComparisonChart() {
+    final items = appState.cycles.take(5).map((c) {
+      final sum = ReportService.summarize(appState.transactionsForCycle(c.id));
+      return (cycle: c, summary: sum);
+    }).toList();
+
+    double maxVal = 1;
+    for (final it in items) {
+      maxVal = math.max(maxVal, it.summary.totalExpense);
+      maxVal = math.max(maxVal, it.summary.totalIncome);
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.insights, color: Colors.green),
+                SizedBox(width: 8),
+                Text(
+                  'Perbandingan Antar Siklus / Musim',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ...items.map((it) {
+              final expRatio = (it.summary.totalExpense / maxVal).clamp(0.0, 1.0);
+              final incRatio = (it.summary.totalIncome / maxVal).clamp(0.0, 1.0);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            it.cycle.name,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 12,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        Text(
+                          'Laba: ${ReportService.formatRupiah(it.summary.netProfit)}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: it.summary.netProfit >= 0
+                                ? Colors.green.shade800
+                                : Colors.red.shade700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    _miniBar('Modal', expRatio, Colors.orange.shade600,
+                        ReportService.formatRupiah(it.summary.totalExpense)),
+                    const SizedBox(height: 3),
+                    _miniBar('Omzet', incRatio, Colors.green.shade600,
+                        ReportService.formatRupiah(it.summary.totalIncome)),
+                  ],
+                ),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _miniBar(String label, double ratio, Color color, String textVal) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 44,
+          child: Text(label, style: const TextStyle(fontSize: 10)),
+        ),
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: ratio,
+              minHeight: 7,
+              backgroundColor: Colors.grey.shade200,
+              valueColor: AlwaysStoppedAnimation<Color>(color),
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        SizedBox(
+          width: 78,
+          child: Text(
+            textVal,
+            textAlign: TextAlign.right,
+            style: const TextStyle(fontSize: 10),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _line(String label, String val) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
@@ -246,11 +429,21 @@ class FinanceScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildTxTile(BuildContext context, FarmTransaction tx) {
+  Widget _buildTxTile(
+    BuildContext context,
+    PlantingCycle cycle,
+    FarmTransaction tx,
+  ) {
     final dateStr = DateFormat('dd MMM yyyy').format(tx.txDate);
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
+        onTap: () => _showTxDialog(
+          context,
+          cycle: cycle,
+          isIncome: tx.isIncome,
+          existing: tx,
+        ),
         leading: CircleAvatar(
           backgroundColor:
               tx.isIncome ? Colors.green.shade100 : Colors.orange.shade100,
@@ -285,10 +478,21 @@ class FinanceScreen extends StatelessWidget {
               ),
             ),
             IconButton(
+              tooltip: 'Edit',
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              onPressed: () => _showTxDialog(
+                context,
+                cycle: cycle,
+                isIncome: tx.isIncome,
+                existing: tx,
+              ),
+            ),
+            IconButton(
+              tooltip: 'Hapus',
               icon: const Icon(
                 Icons.delete_outline,
                 size: 18,
-                color: Colors.grey,
+                color: Colors.red,
               ),
               onPressed: () => appState.deleteTransaction(tx.id),
             ),
@@ -298,30 +502,50 @@ class FinanceScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _showAddTxDialog(
+  Future<void> _showTxDialog(
     BuildContext context, {
     required PlantingCycle cycle,
     required bool isIncome,
+    FarmTransaction? existing,
   }) async {
-    final amountCtrl = TextEditingController();
-    final weightCtrl = TextEditingController();
-    final noteCtrl = TextEditingController();
-    String category = isIncome ? 'Panen Singkong' : _expenseCategories.first;
-    String channel = _salesChannels.first;
-    DateTime txDate = DateTime.now();
+    final isEdit = existing != null;
+    final amountCtrl = TextEditingController(
+      text: existing != null ? existing.amountIdr.round().toString() : '',
+    );
+    final weightCtrl = TextEditingController(
+      text: (existing != null && existing.weightKg > 0)
+          ? existing.weightKg.toStringAsFixed(0)
+          : '',
+    );
+    final noteCtrl = TextEditingController(text: existing?.note ?? '');
+    String category = isIncome
+        ? 'Panen Singkong'
+        : ((existing != null && _expenseCategories.contains(existing.category))
+            ? existing.category
+            : _expenseCategories.first);
+    String channel =
+        (existing != null && _salesChannels.contains(existing.salesChannel))
+            ? existing.salesChannel
+            : _salesChannels.first;
+    DateTime txDate = existing?.txDate ?? DateTime.now();
 
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           return AlertDialog(
-            title: Text(isIncome ? 'Catat Panen / Penjualan' : 'Catat Biaya'),
+            title: Text(
+              isEdit
+                  ? (isIncome ? 'Edit Catatan Panen' : 'Edit Catatan Biaya')
+                  : (isIncome ? 'Catat Panen / Penjualan' : 'Catat Biaya'),
+            ),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (!isIncome)
                     DropdownButtonFormField<String>(
+                      key: ValueKey(category),
                       initialValue: category,
                       decoration: const InputDecoration(
                         labelText: 'Kategori Biaya',
@@ -336,6 +560,7 @@ class FinanceScreen extends StatelessWidget {
                     )
                   else
                     DropdownButtonFormField<String>(
+                      key: ValueKey(channel),
                       initialValue: channel,
                       decoration: const InputDecoration(
                         labelText: 'Tujuan / Saluran Panen',
@@ -416,7 +641,8 @@ class FinanceScreen extends StatelessWidget {
                           0;
                   if (amount <= 0 && weight <= 0) return;
 
-                  await appState.addTransaction(
+                  await appState.saveTransaction(
+                    existingId: existing?.id,
                     cycleId: cycle.id,
                     type: isIncome ? 'income' : 'expense',
                     category: category,
@@ -428,7 +654,7 @@ class FinanceScreen extends StatelessWidget {
                   );
                   if (ctx.mounted) Navigator.pop(ctx);
                 },
-                child: const Text('Simpan'),
+                child: Text(isEdit ? 'Simpan Perubahan' : 'Simpan'),
               ),
             ],
           );

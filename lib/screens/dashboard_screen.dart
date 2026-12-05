@@ -5,7 +5,9 @@ import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../services/report_service.dart';
 import '../state/app_state.dart';
+import 'business_screen.dart';
 import 'calculator_screen.dart';
+import 'group_dashboard_screen.dart';
 import 'guide_screen.dart';
 import 'pest_screen.dart';
 import 'plots_screen.dart';
@@ -36,10 +38,10 @@ class DashboardScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('SiKong v1.1 • Singkong'),
+        title: const Text('SiKong v1.2 • Singkong'),
         actions: [
           IconButton(
-            tooltip: 'Profil & Laporan Lengkap',
+            tooltip: 'Profil, Laporan & Cloud',
             icon: const Icon(Icons.account_circle_outlined),
             onPressed: () => onNavigateTab(4),
           ),
@@ -94,13 +96,12 @@ class DashboardScreen extends StatelessWidget {
           Row(
             children: [
               CircleAvatar(
-                radius: 22,
-                backgroundColor: Colors.white.withValues(alpha: 0.25),
-                backgroundImage:
-                    photoFile != null ? FileImage(photoFile) : null,
-                child: photoFile != null
-                    ? null
-                    : const Icon(Icons.eco, color: Colors.white, size: 24),
+                radius: 24,
+                backgroundColor: Colors.white,
+                backgroundImage: photoFile != null
+                    ? FileImage(photoFile)
+                    : const AssetImage('assets/icon/sikong_icon.png')
+                        as ImageProvider,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -121,7 +122,7 @@ class DashboardScreen extends StatelessWidget {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: const Text(
-                  'Offline Ready',
+                  'v1.2 Offline',
                   style: TextStyle(color: Colors.white, fontSize: 12),
                 ),
               ),
@@ -143,12 +144,12 @@ class DashboardScreen extends StatelessWidget {
             children: [
               _statPill(Icons.landscape, '${appState.plots.length} Petak'),
               _statPill(
-                Icons.inventory_2,
-                '${appState.inventoryItems.length} Inventaris',
+                Icons.groups,
+                '${appState.groupMembers.length + 1} Anggota',
               ),
               _statPill(
-                Icons.grass,
-                '${appState.seedStocks.length} Jenis Bibit',
+                Icons.inventory_2,
+                '${appState.inventoryItems.length} Inventaris',
               ),
             ],
           ),
@@ -289,7 +290,7 @@ class DashboardScreen extends StatelessWidget {
       physics: const NeverScrollableScrollPhysics(),
       mainAxisSpacing: 10,
       crossAxisSpacing: 10,
-      childAspectRatio: 2.2,
+      childAspectRatio: 2.25,
       children: [
         _quickBtn(
           context,
@@ -300,6 +301,32 @@ class DashboardScreen extends StatelessWidget {
               context,
               MaterialPageRoute<void>(
                 builder: (_) => CalculatorScreen(appState: appState),
+              ),
+            );
+          },
+        ),
+        _quickBtn(
+          context,
+          icon: Icons.storefront,
+          label: 'Bisnis & Harga',
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => BusinessScreen(appState: appState),
+              ),
+            );
+          },
+        ),
+        _quickBtn(
+          context,
+          icon: Icons.groups,
+          label: 'Kelompok Tani',
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => GroupDashboardScreen(appState: appState),
               ),
             );
           },
@@ -326,7 +353,7 @@ class DashboardScreen extends StatelessWidget {
         _quickBtn(
           context,
           icon: Icons.picture_as_pdf,
-          label: 'Ekspor PDF / Excel',
+          label: 'PDF / Excel / Cloud',
           onTap: () => onNavigateTab(4),
         ),
       ],
@@ -351,13 +378,13 @@ class DashboardScreen extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(icon, color: scheme.primary, size: 26),
-            const SizedBox(width: 10),
+            Icon(icon, color: scheme.primary, size: 24),
+            const SizedBox(width: 8),
             Expanded(
               child: Text(
                 label,
                 style: const TextStyle(
-                  fontSize: 13,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),
