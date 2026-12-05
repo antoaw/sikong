@@ -10,7 +10,7 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._();
 
   static const _dbName = 'sikong_v1.db';
-  static const _dbVersion = 1;
+  static const _dbVersion = 2;
   static const _uuid = Uuid();
 
   Database? _database;
@@ -28,6 +28,7 @@ class DatabaseHelper {
       fullPath,
       version: _dbVersion,
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
     );
   }
 
@@ -39,6 +40,11 @@ class DatabaseHelper {
         farmer_group TEXT,
         village TEXT,
         timezone TEXT DEFAULT 'Asia/Makassar',
+        photo_path TEXT,
+        total_land_ha REAL DEFAULT 0.5,
+        username TEXT DEFAULT 'anto',
+        password_hash TEXT DEFAULT '',
+        require_login INTEGER DEFAULT 0,
         updated_at TEXT NOT NULL,
         sync_status TEXT DEFAULT 'pending'
       )
@@ -128,7 +134,70 @@ class DatabaseHelper {
       )
     ''');
 
+    await _createV2Tables(db);
     await _seedInitialData(db);
+  }
+
+  Future<void> _createV2Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS inventory_items (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        price_idr REAL NOT NULL,
+        quantity INTEGER NOT NULL,
+        condition TEXT DEFAULT 'Baik',
+        note TEXT,
+        photo_path TEXT,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        sync_status TEXT DEFAULT 'pending'
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS seed_stocks (
+        id TEXT PRIMARY KEY,
+        seed_type TEXT NOT NULL,
+        quantity INTEGER NOT NULL,
+        origin TEXT,
+        price_idr REAL NOT NULL,
+        condition TEXT DEFAULT 'Baik',
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        sync_status TEXT DEFAULT 'pending'
+      )
+    ''');
+  }
+
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      final cols = await db.rawQuery('PRAGMA table_info(farmers)');
+      final colNames = cols.map((c) => c['name'] as String).toSet();
+      if (!colNames.contains('photo_path')) {
+        await db.execute('ALTER TABLE farmers ADD COLUMN photo_path TEXT');
+      }
+      if (!colNames.contains('total_land_ha')) {
+        await db.execute(
+          'ALTER TABLE farmers ADD COLUMN total_land_ha REAL DEFAULT 0.5',
+        );
+      }
+      if (!colNames.contains('username')) {
+        await db.execute(
+          "ALTER TABLE farmers ADD COLUMN username TEXT DEFAULT 'anto'",
+        );
+      }
+      if (!colNames.contains('password_hash')) {
+        await db.execute(
+          "ALTER TABLE farmers ADD COLUMN password_hash TEXT DEFAULT ''",
+        );
+      }
+      if (!colNames.contains('require_login')) {
+        await db.execute(
+          'ALTER TABLE farmers ADD COLUMN require_login INTEGER DEFAULT 0',
+        );
+      }
+      await _createV2Tables(db);
+    }
   }
 
   Future<void> _seedInitialData(Database db) async {
@@ -143,6 +212,8 @@ class DatabaseHelper {
       farmerGroup: 'Kelompok Tani Dilang Puti',
       village: 'Dilang Puti, Kec. Bentian Besar, Kutai Barat',
       timezone: 'Asia/Makassar',
+      totalLandHa: 0.5,
+      username: 'anto',
       updatedAt: nowIso,
     );
     await db.insert('farmers', farmer.toMap());
@@ -462,6 +533,78 @@ class DatabaseHelper {
     );
   }
 
+  // ---------------- INVENTORY ITEMS ----------------
+
+  Future<List<InventoryItem>> getInventoryItems() async {
+    final db = await database;
+    final rows = await db.query(
+      'inventory_items',
+      where: 'deleted_at IS NULL',
+      orderBy: 'updated_at DESC',
+    );
+    return rows.map(InventoryItem.fromMap).toList();
+  }
+
+  Future<void> upsertInventoryItem(InventoryItem item) async {
+    final db = await database;
+    final updated = item.copyWith(
+      updatedAt: DateTime.now().toUtc().toIso8601String(),
+      syncStatus: 'pending',
+    );
+    await db.insert(
+      'inventory_items',
+      updated.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> softDeleteInventoryItem(String id) async {
+    final db = await database;
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    await db.update(
+      'inventory_items',
+      {'deleted_at': nowIso, 'updated_at': nowIso, 'sync_status': 'pending'},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  // ---------------- SEED STOCKS ----------------
+
+  Future<List<SeedStock>> getSeedStocks() async {
+    final db = await database;
+    final rows = await db.query(
+      'seed_stocks',
+      where: 'deleted_at IS NULL',
+      orderBy: 'updated_at DESC',
+    );
+    return rows.map(SeedStock.fromMap).toList();
+  }
+
+  Future<void> upsertSeedStock(SeedStock stock) async {
+    final db = await database;
+    final updated = stock.copyWith(
+      updatedAt: DateTime.now().toUtc().toIso8601String(),
+      syncStatus: 'pending',
+    );
+    await db.insert(
+      'seed_stocks',
+      updated.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> softDeleteSeedStock(String id) async {
+    final db = await database;
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    await db.update(
+      'seed_stocks',
+      {'deleted_at': nowIso, 'updated_at': nowIso, 'sync_status': 'pending'},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
   // ---------------- BACKUP JSON ----------------
 
   Future<String> exportAllDataAsJson() async {
@@ -479,6 +622,10 @@ class DatabaseHelper {
       'transactions':
           await db.query('transactions', where: 'deleted_at IS NULL'),
       'pest_logs': await db.query('pest_logs', where: 'deleted_at IS NULL'),
+      'inventory_items':
+          await db.query('inventory_items', where: 'deleted_at IS NULL'),
+      'seed_stocks':
+          await db.query('seed_stocks', where: 'deleted_at IS NULL'),
     };
     return const JsonEncoder.withIndent('  ').convert(payload);
   }
