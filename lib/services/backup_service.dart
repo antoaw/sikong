@@ -28,6 +28,26 @@ class BackupService {
     );
   }
 
+  /// Membuka chat WhatsApp langsung ke nomor telepon tertentu (mis. tengkulak/anggota).
+  static Future<void> openWhatsAppChat({
+    required String phone,
+    String message = '',
+  }) async {
+    var digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.startsWith('0')) {
+      digits = '62${digits.substring(1)}';
+    }
+    final encoded = Uri.encodeComponent(message);
+    final uri = Uri.parse('https://wa.me/$digits?text=$encoded');
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (message.isNotEmpty) {
+        await shareText(message);
+      }
+    }
+  }
+
   static Future<void> shareText(String text, {String? subject}) async {
     await SharePlus.instance.share(
       ShareParams(
@@ -57,6 +77,36 @@ class BackupService {
         files: [XFile(filePath)],
       ),
     );
+  }
+
+  /// Menyimpan snapshot backup JSON lokal permanen agar bisa di-restore 1 klik.
+  static Future<String?> saveLocalBackupSnapshot({
+    required String filename,
+    required String jsonContent,
+  }) async {
+    if (kIsWeb) return null;
+    final appDir = await getApplicationDocumentsDirectory();
+    final backupDir = Directory(p.join(appDir.path, 'sikong_backups'));
+    if (!await backupDir.exists()) {
+      await backupDir.create(recursive: true);
+    }
+    final destPath = p.join(backupDir.path, filename);
+    await File(destPath).writeAsString(jsonContent);
+    return destPath;
+  }
+
+  static Future<List<File>> listLocalBackupSnapshots() async {
+    if (kIsWeb) return [];
+    final appDir = await getApplicationDocumentsDirectory();
+    final backupDir = Directory(p.join(appDir.path, 'sikong_backups'));
+    if (!await backupDir.exists()) return [];
+    final files = backupDir
+        .listSync()
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.json'))
+        .toList();
+    files.sort((a, b) => b.path.compareTo(a.path));
+    return files;
   }
 
   /// Menyimpan bytes (PDF / Excel .xlsx) ke file sementara lalu membukakan
@@ -120,8 +170,6 @@ class BackupService {
     return destPath;
   }
 
-  /// Menyimpan foto tanaman sakit ke direktori permanen aplikasi
-  /// agar tidak hilang dan siap dijadikan bahan latih AI di V2.
   static Future<String?> savePestPhotoPermanently({
     required String sourcePath,
     required String aiLabel,

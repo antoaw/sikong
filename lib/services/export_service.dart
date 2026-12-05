@@ -32,7 +32,7 @@ class ExportService {
         build: (context) => [
           _pdfHeader(
             'LAPORAN UNTUNG-RUGI SINGKONG',
-            'Dicetak dari SiKong v1.1.0 pada ${_dateTimeFmt.format(DateTime.now())}',
+            'Dicetak dari SiKong v1.2.0 pada ${_dateTimeFmt.format(DateTime.now())}',
           ),
           pw.SizedBox(height: 14),
           _infoGrid([
