@@ -9,6 +9,15 @@ class ScheduleScreen extends StatelessWidget {
 
   const ScheduleScreen({super.key, required this.appState});
 
+  static const _validCategories = [
+    'persiapan',
+    'tanam',
+    'pupuk',
+    'rawat',
+    'hama',
+    'panen',
+  ];
+
   @override
   Widget build(BuildContext context) {
     final cycle = appState.activeCycle;
@@ -45,7 +54,7 @@ class ScheduleScreen extends StatelessWidget {
       floatingActionButton: cycle == null
           ? null
           : FloatingActionButton.extended(
-              onPressed: () => _showAddTaskDialog(context, cycle),
+              onPressed: () => _showTaskDialog(context, cycle: cycle),
               icon: const Icon(Icons.add_alarm),
               label: const Text('Tambah Jadwal'),
             ),
@@ -72,28 +81,43 @@ class ScheduleScreen extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         'Selesai: $doneCount dari ${tasks.length} kegiatan • '
-                        'Notifikasi otomatis jam 07:00 di hari kegiatan.',
+                        'Ketuk jadwal untuk edit, atau ikon titik tiga untuk hapus.',
                         style: const TextStyle(fontSize: 12),
                       ),
                     ],
                   ),
                 ),
                 Expanded(
-                  child: ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 90),
-                    itemCount: tasks.length,
-                    itemBuilder: (context, index) {
-                      final task = tasks[index];
-                      return _buildTaskCard(context, task);
-                    },
-                  ),
+                  child: tasks.isEmpty
+                      ? const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Text(
+                              'Belum ada jadwal kegiatan.\nTekan "Tambah Jadwal" untuk membuat baru.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: Colors.grey),
+                            ),
+                          ),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 90),
+                          itemCount: tasks.length,
+                          itemBuilder: (context, index) {
+                            final task = tasks[index];
+                            return _buildTaskCard(context, cycle, task);
+                          },
+                        ),
                 ),
               ],
             ),
     );
   }
 
-  Widget _buildTaskCard(BuildContext context, ScheduleTask task) {
+  Widget _buildTaskCard(
+    BuildContext context,
+    PlantingCycle cycle,
+    ScheduleTask task,
+  ) {
     final dateFmt = DateFormat('dd MMM yyyy');
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -104,69 +128,125 @@ class ScheduleScreen extends StatelessWidget {
       color: task.isDone
           ? Colors.grey.shade100
           : (isOverdue ? Colors.orange.shade50 : null),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Checkbox(
-              value: task.isDone,
-              onChanged: (_) => appState.toggleTaskDone(task),
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      _categoryChip(task.category),
-                      const SizedBox(width: 8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => _showTaskDialog(context, cycle: cycle, existing: task),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Checkbox(
+                value: task.isDone,
+                onChanged: (_) => appState.toggleTaskDone(task),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        _categoryChip(task.category),
+                        const SizedBox(width: 8),
+                        Text(
+                          dateFmt.format(task.dueDate),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color:
+                                isOverdue ? Colors.red.shade700 : Colors.grey,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      task.title,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        decoration:
+                            task.isDone ? TextDecoration.lineThrough : null,
+                      ),
+                    ),
+                    if (task.notes.isNotEmpty) ...[
+                      const SizedBox(height: 4),
                       Text(
-                        dateFmt.format(task.dueDate),
-                        style: TextStyle(
+                        task.notes,
+                        style: const TextStyle(
                           fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: isOverdue ? Colors.red.shade700 : Colors.grey,
+                          color: Colors.black87,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: task.notifyEnabled
+                        ? 'Matikan pengingat'
+                        : 'Aktifkan pengingat',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(
+                      task.notifyEnabled
+                          ? Icons.notifications_active
+                          : Icons.notifications_off_outlined,
+                      size: 20,
+                      color: task.notifyEnabled
+                          ? Colors.green.shade700
+                          : Colors.grey,
+                    ),
+                    onPressed: () => appState.toggleTaskNotification(task),
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: 'Edit atau Hapus Jadwal',
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(Icons.more_vert, size: 20),
+                    onSelected: (action) {
+                      if (action == 'edit') {
+                        _showTaskDialog(
+                          context,
+                          cycle: cycle,
+                          existing: task,
+                        );
+                      } else if (action == 'delete') {
+                        _confirmDeleteTask(context, task);
+                      }
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: 'edit',
+                        child: Row(
+                          children: [
+                            Icon(Icons.edit_outlined, size: 18),
+                            SizedBox(width: 8),
+                            Text('Edit Jadwal'),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: Row(
+                          children: [
+                            Icon(Icons.delete_outline,
+                                size: 18, color: Colors.red),
+                            SizedBox(width: 8),
+                            Text(
+                              'Hapus Jadwal',
+                              style: TextStyle(color: Colors.red),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    task.title,
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      decoration:
-                          task.isDone ? TextDecoration.lineThrough : null,
-                    ),
-                  ),
-                  if (task.notes.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      task.notes,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Colors.black87,
-                      ),
-                    ),
-                  ],
                 ],
               ),
-            ),
-            IconButton(
-              tooltip: task.notifyEnabled
-                  ? 'Matikan pengingat'
-                  : 'Aktifkan pengingat',
-              icon: Icon(
-                task.notifyEnabled
-                    ? Icons.notifications_active
-                    : Icons.notifications_off_outlined,
-                color: task.notifyEnabled ? Colors.green.shade700 : Colors.grey,
-              ),
-              onPressed: () => appState.toggleTaskNotification(task),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -203,21 +283,27 @@ class ScheduleScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _showAddTaskDialog(
-    BuildContext context,
-    PlantingCycle cycle,
-  ) async {
-    final titleCtrl = TextEditingController();
-    final notesCtrl = TextEditingController();
-    String category = 'rawat';
-    DateTime dueDate = DateTime.now().add(const Duration(days: 3));
+  Future<void> _showTaskDialog(
+    BuildContext context, {
+    required PlantingCycle cycle,
+    ScheduleTask? existing,
+  }) async {
+    final isEdit = existing != null;
+    final titleCtrl = TextEditingController(text: existing?.title ?? '');
+    final notesCtrl = TextEditingController(text: existing?.notes ?? '');
+    String category =
+        (existing != null && _validCategories.contains(existing.category))
+            ? existing.category
+            : 'rawat';
+    DateTime dueDate =
+        existing?.dueDate ?? DateTime.now().add(const Duration(days: 3));
 
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           return AlertDialog(
-            title: const Text('Tambah Jadwal Kebun'),
+            title: Text(isEdit ? 'Edit Jadwal Kebun' : 'Tambah Jadwal Kebun'),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -231,6 +317,7 @@ class ScheduleScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
+                    key: ValueKey(category),
                     initialValue: category,
                     decoration: const InputDecoration(
                       labelText: 'Kategori',
@@ -240,6 +327,10 @@ class ScheduleScreen extends StatelessWidget {
                       DropdownMenuItem(
                         value: 'persiapan',
                         child: Text('Persiapan Lahan'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'tanam',
+                        child: Text('Penanaman'),
                       ),
                       DropdownMenuItem(value: 'pupuk', child: Text('Pemupukan')),
                       DropdownMenuItem(value: 'rawat', child: Text('Perawatan')),
@@ -270,7 +361,7 @@ class ScheduleScreen extends StatelessWidget {
                   ),
                   TextField(
                     controller: notesCtrl,
-                    maxLines: 2,
+                    maxLines: 3,
                     decoration: const InputDecoration(
                       labelText: 'Catatan (opsional)',
                       border: OutlineInputBorder(),
@@ -280,6 +371,15 @@ class ScheduleScreen extends StatelessWidget {
               ),
             ),
             actions: [
+              if (existing != null)
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: Colors.red),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _confirmDeleteTask(context, existing);
+                  },
+                  child: const Text('Hapus'),
+                ),
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
                 child: const Text('Batal'),
@@ -287,21 +387,65 @@ class ScheduleScreen extends StatelessWidget {
               FilledButton(
                 onPressed: () async {
                   if (titleCtrl.text.trim().isEmpty) return;
-                  await appState.addCustomTask(
-                    cycleId: cycle.id,
-                    title: titleCtrl.text,
-                    category: category,
-                    dueDate: dueDate,
-                    notes: notesCtrl.text,
-                  );
+                  if (existing != null) {
+                    await appState.updateTask(
+                      existing: existing,
+                      title: titleCtrl.text,
+                      category: category,
+                      dueDate: dueDate,
+                      notes: notesCtrl.text,
+                    );
+                  } else {
+                    await appState.addCustomTask(
+                      cycleId: cycle.id,
+                      title: titleCtrl.text,
+                      category: category,
+                      dueDate: dueDate,
+                      notes: notesCtrl.text,
+                    );
+                  }
                   if (ctx.mounted) Navigator.pop(ctx);
                 },
-                child: const Text('Simpan'),
+                child: Text(isEdit ? 'Simpan Perubahan' : 'Simpan'),
               ),
             ],
           );
         },
       ),
     );
+  }
+
+  Future<void> _confirmDeleteTask(
+    BuildContext context,
+    ScheduleTask task,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Jadwal?'),
+        content: Text(
+          'Jadwal "${task.title}" akan dihapus dan notifikasi pengingatnya akan dibatalkan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await appState.deleteTask(task);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Jadwal berhasil dihapus.')),
+        );
+      }
+    }
   }
 }
