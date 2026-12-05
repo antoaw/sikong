@@ -6,6 +6,11 @@ class FarmerProfile {
   final String farmerGroup;
   final String village;
   final String timezone;
+  final String? photoPath;
+  final double totalLandHa;
+  final String username;
+  final String passwordHash;
+  final bool requireLogin;
   final String updatedAt;
   final String syncStatus;
 
@@ -15,6 +20,11 @@ class FarmerProfile {
     required this.farmerGroup,
     required this.village,
     required this.timezone,
+    this.photoPath,
+    this.totalLandHa = 0.5,
+    this.username = 'anto',
+    this.passwordHash = '',
+    this.requireLogin = false,
     required this.updatedAt,
     this.syncStatus = 'pending',
   });
@@ -24,6 +34,12 @@ class FarmerProfile {
     String? farmerGroup,
     String? village,
     String? timezone,
+    String? photoPath,
+    bool clearPhotoPath = false,
+    double? totalLandHa,
+    String? username,
+    String? passwordHash,
+    bool? requireLogin,
     String? updatedAt,
     String? syncStatus,
   }) {
@@ -33,6 +49,11 @@ class FarmerProfile {
       farmerGroup: farmerGroup ?? this.farmerGroup,
       village: village ?? this.village,
       timezone: timezone ?? this.timezone,
+      photoPath: clearPhotoPath ? null : (photoPath ?? this.photoPath),
+      totalLandHa: totalLandHa ?? this.totalLandHa,
+      username: username ?? this.username,
+      passwordHash: passwordHash ?? this.passwordHash,
+      requireLogin: requireLogin ?? this.requireLogin,
       updatedAt: updatedAt ?? this.updatedAt,
       syncStatus: syncStatus ?? this.syncStatus,
     );
@@ -44,6 +65,11 @@ class FarmerProfile {
         'farmer_group': farmerGroup,
         'village': village,
         'timezone': timezone,
+        'photo_path': photoPath,
+        'total_land_ha': totalLandHa,
+        'username': username,
+        'password_hash': passwordHash,
+        'require_login': requireLogin ? 1 : 0,
         'updated_at': updatedAt,
         'sync_status': syncStatus,
       };
@@ -54,6 +80,11 @@ class FarmerProfile {
         farmerGroup: (map['farmer_group'] as String?) ?? '',
         village: (map['village'] as String?) ?? '',
         timezone: (map['timezone'] as String?) ?? 'Asia/Makassar',
+        photoPath: map['photo_path'] as String?,
+        totalLandHa: (map['total_land_ha'] as num?)?.toDouble() ?? 0.5,
+        username: (map['username'] as String?) ?? 'anto',
+        passwordHash: (map['password_hash'] as String?) ?? '',
+        requireLogin: ((map['require_login'] as num?)?.toInt() ?? 0) == 1,
         updatedAt: map['updated_at'] as String,
         syncStatus: (map['sync_status'] as String?) ?? 'pending',
       );
@@ -463,4 +494,157 @@ class PestLog {
       syncStatus: (map['sync_status'] as String?) ?? 'pending',
     );
   }
+}
+
+class InventoryItem {
+  final String id;
+  final String name;
+  final double priceIdr;
+  final int quantity;
+  final String condition;
+  final String note;
+  final String? photoPath;
+  final String updatedAt;
+  final String? deletedAt;
+  final String syncStatus;
+
+  const InventoryItem({
+    required this.id,
+    required this.name,
+    required this.priceIdr,
+    required this.quantity,
+    this.condition = 'Baik',
+    this.note = '',
+    this.photoPath,
+    required this.updatedAt,
+    this.deletedAt,
+    this.syncStatus = 'pending',
+  });
+
+  double get totalPriceIdr => priceIdr * quantity;
+
+  InventoryItem copyWith({
+    String? name,
+    double? priceIdr,
+    int? quantity,
+    String? condition,
+    String? note,
+    String? photoPath,
+    bool clearPhotoPath = false,
+    String? updatedAt,
+    String? deletedAt,
+    String? syncStatus,
+  }) {
+    return InventoryItem(
+      id: id,
+      name: name ?? this.name,
+      priceIdr: priceIdr ?? this.priceIdr,
+      quantity: quantity ?? this.quantity,
+      condition: condition ?? this.condition,
+      note: note ?? this.note,
+      photoPath: clearPhotoPath ? null : (photoPath ?? this.photoPath),
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      syncStatus: syncStatus ?? this.syncStatus,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'name': name,
+        'price_idr': priceIdr,
+        'quantity': quantity,
+        'condition': condition,
+        'note': note,
+        'photo_path': photoPath,
+        'updated_at': updatedAt,
+        'deleted_at': deletedAt,
+        'sync_status': syncStatus,
+      };
+
+  factory InventoryItem.fromMap(Map<String, dynamic> map) => InventoryItem(
+        id: map['id'] as String,
+        name: map['name'] as String,
+        priceIdr: (map['price_idr'] as num).toDouble(),
+        quantity: (map['quantity'] as num).toInt(),
+        condition: (map['condition'] as String?) ?? 'Baik',
+        note: (map['note'] as String?) ?? '',
+        photoPath: map['photo_path'] as String?,
+        updatedAt: map['updated_at'] as String,
+        deletedAt: map['deleted_at'] as String?,
+        syncStatus: (map['sync_status'] as String?) ?? 'pending',
+      );
+}
+
+class SeedStock {
+  final String id;
+  final String seedType;
+  final int quantity;
+  final String origin;
+  final double priceIdr;
+  final String condition;
+  final String updatedAt;
+  final String? deletedAt;
+  final String syncStatus;
+
+  const SeedStock({
+    required this.id,
+    required this.seedType,
+    required this.quantity,
+    required this.origin,
+    required this.priceIdr,
+    this.condition = 'Baik',
+    required this.updatedAt,
+    this.deletedAt,
+    this.syncStatus = 'pending',
+  });
+
+  double get totalPriceIdr => priceIdr * quantity;
+
+  SeedStock copyWith({
+    String? seedType,
+    int? quantity,
+    String? origin,
+    double? priceIdr,
+    String? condition,
+    String? updatedAt,
+    String? deletedAt,
+    String? syncStatus,
+  }) {
+    return SeedStock(
+      id: id,
+      seedType: seedType ?? this.seedType,
+      quantity: quantity ?? this.quantity,
+      origin: origin ?? this.origin,
+      priceIdr: priceIdr ?? this.priceIdr,
+      condition: condition ?? this.condition,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      syncStatus: syncStatus ?? this.syncStatus,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'seed_type': seedType,
+        'quantity': quantity,
+        'origin': origin,
+        'price_idr': priceIdr,
+        'condition': condition,
+        'updated_at': updatedAt,
+        'deleted_at': deletedAt,
+        'sync_status': syncStatus,
+      };
+
+  factory SeedStock.fromMap(Map<String, dynamic> map) => SeedStock(
+        id: map['id'] as String,
+        seedType: map['seed_type'] as String,
+        quantity: (map['quantity'] as num).toInt(),
+        origin: (map['origin'] as String?) ?? '',
+        priceIdr: (map['price_idr'] as num).toDouble(),
+        condition: (map['condition'] as String?) ?? 'Baik',
+        updatedAt: map['updated_at'] as String,
+        deletedAt: map['deleted_at'] as String?,
+        syncStatus: (map['sync_status'] as String?) ?? 'pending',
+      );
 }
