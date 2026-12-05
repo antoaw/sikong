@@ -1,0 +1,450 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import '../models/models.dart';
+import '../state/app_state.dart';
+
+class PlotsScreen extends StatelessWidget {
+  final AppState appState;
+
+  const PlotsScreen({super.key, required this.appState});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: appState,
+      builder: (context, _) {
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Kelola Petak & Siklus Tanam'),
+          ),
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: () => _showPlotDialog(context),
+            icon: const Icon(Icons.add),
+            label: const Text('Tambah Petak'),
+          ),
+          body: appState.plots.isEmpty
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      'Belum ada petak kebun.\nTekan "Tambah Petak" untuk memulai.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
+                  itemCount: appState.plots.length,
+                  itemBuilder: (context, index) {
+                    final plot = appState.plots[index];
+                    final plotCycles = appState.cyclesForPlot(plot.id);
+                    return _buildPlotCard(context, plot, plotCycles);
+                  },
+                ),
+        );
+      },
+    );
+  }
+
+  Widget _buildPlotCard(
+    BuildContext context,
+    Plot plot,
+    List<PlantingCycle> plotCycles,
+  ) {
+    final dateFmt = DateFormat('dd MMM yyyy');
+    return Card(
+      margin: const EdgeInsets.only(bottom: 14),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.landscape, color: Colors.green),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    plot.name,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Edit Petak',
+                  icon: const Icon(Icons.edit_outlined, size: 20),
+                  onPressed: () => _showPlotDialog(context, existing: plot),
+                ),
+                IconButton(
+                  tooltip: 'Hapus Petak',
+                  icon: const Icon(Icons.delete_outline,
+                      size: 20, color: Colors.red),
+                  onPressed: () => _confirmDeletePlot(context, plot),
+                ),
+              ],
+            ),
+            Text(
+              'Luas: ${plot.areaHa} ha • pH: ${plot.soilPh?.toStringAsFixed(1) ?? 'Belum diuji'}',
+              style: const TextStyle(fontWeight: FontWeight.w500),
+            ),
+            if (plot.soilType.isNotEmpty)
+              Text(
+                'Tanah: ${plot.soilType}',
+                style: const TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+            const Divider(height: 20),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Siklus Tanam (${plotCycles.length})',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () => _showNewCycleDialog(context, plot),
+                  icon: const Icon(Icons.add_circle_outline, size: 18),
+                  label: const Text('Siklus Baru'),
+                ),
+              ],
+            ),
+            if (plotCycles.isEmpty)
+              const Text(
+                'Belum ada siklus tanam di petak ini.',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              )
+            else
+              ...plotCycles.map((cycle) {
+                final isSelected = appState.selectedCycleId == cycle.id;
+                return Container(
+                  margin: const EdgeInsets.only(top: 8),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? Colors.green.shade50
+                        : Colors.grey.shade50,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: isSelected
+                          ? Colors.green.shade400
+                          : Colors.grey.shade300,
+                    ),
+                  ),
+                  child: ListTile(
+                    dense: true,
+                    title: Text(
+                      '${cycle.name} (${cycle.status.toUpperCase()})',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      'Tanam: ${dateFmt.format(cycle.plantingDate)} • '
+                      '${cycle.variety} • ${cycle.spacingRowCm}x${cycle.spacingColCm} cm',
+                    ),
+                    trailing: PopupMenuButton<String>(
+                      onSelected: (val) async {
+                        if (val == 'select') {
+                          appState.selectCycle(cycle.id);
+                        } else if (val == 'toggle_status') {
+                          await appState.toggleCycleStatus(cycle);
+                        } else if (val == 'regen') {
+                          await appState.regenerateSchedule(cycle);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content:
+                                    Text('Jadwal tanam diperbarui ulang.'),
+                              ),
+                            );
+                          }
+                        } else if (val == 'delete') {
+                          await appState.deleteCycle(cycle.id);
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        const PopupMenuItem(
+                          value: 'select',
+                          child: Text('Jadikan Siklus Aktif'),
+                        ),
+                        PopupMenuItem(
+                          value: 'toggle_status',
+                          child: Text(
+                            cycle.status == 'aktif'
+                                ? 'Tandai Sudah Panen'
+                                : 'Aktifkan Kembali',
+                          ),
+                        ),
+                        const PopupMenuItem(
+                          value: 'regen',
+                          child: Text('Buat Ulang Jadwal Otomatis'),
+                        ),
+                        const PopupMenuItem(
+                          value: 'delete',
+                          child: Text(
+                            'Hapus Siklus',
+                            style: TextStyle(color: Colors.red),
+                          ),
+                        ),
+                      ],
+                    ),
+                    onTap: () {
+                      appState.selectCycle(cycle.id);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Siklus aktif: ${cycle.name}'),
+                          duration: const Duration(seconds: 1),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showPlotDialog(BuildContext context, {Plot? existing}) async {
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final areaCtrl = TextEditingController(
+      text: existing != null ? existing.areaHa.toString() : '0.5',
+    );
+    final soilCtrl = TextEditingController(
+      text: existing?.soilType ?? 'Tanah kekuningan/kemerahan (dugaan Ultisol)',
+    );
+    final phCtrl = TextEditingController(
+      text: existing?.soilPh != null ? existing!.soilPh.toString() : '',
+    );
+    final locCtrl = TextEditingController(text: existing?.locationNote ?? '');
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(existing == null ? 'Tambah Petak Kebun' : 'Edit Petak'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Nama Petak (mis. Petak Bawah)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: areaCtrl,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'Luas Lahan (hektar, mis. 0.5)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: soilCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Kondisi / Jenis Tanah',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: phCtrl,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'pH Tanah (opsional, mis. 5.0)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: locCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Catatan Lokasi',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final name = nameCtrl.text.trim();
+              final area =
+                  double.tryParse(areaCtrl.text.replaceAll(',', '.')) ?? 0.5;
+              final ph = double.tryParse(phCtrl.text.replaceAll(',', '.'));
+              if (name.isEmpty) return;
+              await appState.savePlot(
+                existingId: existing?.id,
+                name: name,
+                areaHa: area <= 0 ? 0.1 : area,
+                soilType: soilCtrl.text,
+                soilPh: ph,
+                locationNote: locCtrl.text,
+              );
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showNewCycleDialog(BuildContext context, Plot plot) async {
+    final nameCtrl = TextEditingController(
+      text: 'Musim Tanam ${DateTime.now().year}',
+    );
+    final varietyCtrl = TextEditingController(text: 'Singkong Manis / Lokal');
+    final rowCtrl = TextEditingController(text: '100');
+    final colCtrl = TextEditingController(text: '80');
+    final usageCtrl =
+        TextEditingController(text: 'Pakan ternak, keripik & jual mentah');
+    DateTime plantingDate = DateTime.now();
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final dateStr = DateFormat('dd MMM yyyy').format(plantingDate);
+          return AlertDialog(
+            title: Text('Siklus Tanam Baru • ${plot.name}'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Nama Siklus (mis. MT 1 2026)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: varietyCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Varietas Bibit',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: rowCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Jarak Baris (cm)',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: colCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Jarak Tanam (cm)',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Tanggal Tanam (H0)'),
+                    subtitle: Text(dateStr),
+                    trailing: const Icon(Icons.calendar_month),
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: ctx,
+                        initialDate: plantingDate,
+                        firstDate: DateTime(2020),
+                        lastDate: DateTime(2035),
+                      );
+                      if (picked != null) {
+                        setDialogState(() => plantingDate = picked);
+                      }
+                    },
+                  ),
+                  TextField(
+                    controller: usageCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Tujuan Hasil Panen',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Batal'),
+              ),
+              FilledButton(
+                onPressed: () async {
+                  if (nameCtrl.text.trim().isEmpty) return;
+                  await appState.createCycle(
+                    plot: plot,
+                    name: nameCtrl.text,
+                    variety: varietyCtrl.text,
+                    spacingRowCm: int.tryParse(rowCtrl.text) ?? 100,
+                    spacingColCm: int.tryParse(colCtrl.text) ?? 80,
+                    plantingDate: plantingDate,
+                    targetUsage: usageCtrl.text,
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+                child: const Text('Buat & Jadwalkan'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _confirmDeletePlot(BuildContext context, Plot plot) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Petak?'),
+        content: Text(
+          'Petak "${plot.name}" beserta siklus tanam di dalamnya akan disembunyikan/dihapus.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirm == true) {
+      await appState.deletePlot(plot.id);
+    }
+  }
+}

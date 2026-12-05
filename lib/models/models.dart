@@ -1,0 +1,466 @@
+import 'dart:convert';
+
+class FarmerProfile {
+  final String id;
+  final String name;
+  final String farmerGroup;
+  final String village;
+  final String timezone;
+  final String updatedAt;
+  final String syncStatus;
+
+  const FarmerProfile({
+    required this.id,
+    required this.name,
+    required this.farmerGroup,
+    required this.village,
+    required this.timezone,
+    required this.updatedAt,
+    this.syncStatus = 'pending',
+  });
+
+  FarmerProfile copyWith({
+    String? name,
+    String? farmerGroup,
+    String? village,
+    String? timezone,
+    String? updatedAt,
+    String? syncStatus,
+  }) {
+    return FarmerProfile(
+      id: id,
+      name: name ?? this.name,
+      farmerGroup: farmerGroup ?? this.farmerGroup,
+      village: village ?? this.village,
+      timezone: timezone ?? this.timezone,
+      updatedAt: updatedAt ?? this.updatedAt,
+      syncStatus: syncStatus ?? this.syncStatus,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'name': name,
+        'farmer_group': farmerGroup,
+        'village': village,
+        'timezone': timezone,
+        'updated_at': updatedAt,
+        'sync_status': syncStatus,
+      };
+
+  factory FarmerProfile.fromMap(Map<String, dynamic> map) => FarmerProfile(
+        id: map['id'] as String,
+        name: map['name'] as String,
+        farmerGroup: (map['farmer_group'] as String?) ?? '',
+        village: (map['village'] as String?) ?? '',
+        timezone: (map['timezone'] as String?) ?? 'Asia/Makassar',
+        updatedAt: map['updated_at'] as String,
+        syncStatus: (map['sync_status'] as String?) ?? 'pending',
+      );
+}
+
+class Plot {
+  final String id;
+  final String farmerId;
+  final String name;
+  final double areaHa;
+  final String soilType;
+  final double? soilPh;
+  final String locationNote;
+  final String updatedAt;
+  final String? deletedAt;
+  final String syncStatus;
+
+  const Plot({
+    required this.id,
+    required this.farmerId,
+    required this.name,
+    required this.areaHa,
+    required this.soilType,
+    this.soilPh,
+    this.locationNote = '',
+    required this.updatedAt,
+    this.deletedAt,
+    this.syncStatus = 'pending',
+  });
+
+  Plot copyWith({
+    String? name,
+    double? areaHa,
+    String? soilType,
+    double? soilPh,
+    bool clearSoilPh = false,
+    String? locationNote,
+    String? updatedAt,
+    String? deletedAt,
+    String? syncStatus,
+  }) {
+    return Plot(
+      id: id,
+      farmerId: farmerId,
+      name: name ?? this.name,
+      areaHa: areaHa ?? this.areaHa,
+      soilType: soilType ?? this.soilType,
+      soilPh: clearSoilPh ? null : (soilPh ?? this.soilPh),
+      locationNote: locationNote ?? this.locationNote,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      syncStatus: syncStatus ?? this.syncStatus,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'farmer_id': farmerId,
+        'name': name,
+        'area_ha': areaHa,
+        'soil_type': soilType,
+        'soil_ph': soilPh,
+        'location_note': locationNote,
+        'updated_at': updatedAt,
+        'deleted_at': deletedAt,
+        'sync_status': syncStatus,
+      };
+
+  factory Plot.fromMap(Map<String, dynamic> map) => Plot(
+        id: map['id'] as String,
+        farmerId: map['farmer_id'] as String,
+        name: map['name'] as String,
+        areaHa: (map['area_ha'] as num).toDouble(),
+        soilType: (map['soil_type'] as String?) ?? 'Dugaan Ultisol',
+        soilPh:
+            map['soil_ph'] != null ? (map['soil_ph'] as num).toDouble() : null,
+        locationNote: (map['location_note'] as String?) ?? '',
+        updatedAt: map['updated_at'] as String,
+        deletedAt: map['deleted_at'] as String?,
+        syncStatus: (map['sync_status'] as String?) ?? 'pending',
+      );
+}
+
+class PlantingCycle {
+  final String id;
+  final String plotId;
+  final String name;
+  final String variety;
+  final int spacingRowCm;
+  final int spacingColCm;
+  final DateTime plantingDate;
+  final String targetUsage;
+  final String status; // 'aktif' | 'panen'
+  final String updatedAt;
+  final String? deletedAt;
+  final String syncStatus;
+
+  const PlantingCycle({
+    required this.id,
+    required this.plotId,
+    required this.name,
+    required this.variety,
+    this.spacingRowCm = 100,
+    this.spacingColCm = 80,
+    required this.plantingDate,
+    this.targetUsage = 'Pakan, Keripik & Jual Mentah',
+    this.status = 'aktif',
+    required this.updatedAt,
+    this.deletedAt,
+    this.syncStatus = 'pending',
+  });
+
+  int get ageInDays {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final start =
+        DateTime(plantingDate.year, plantingDate.month, plantingDate.day);
+    return today.difference(start).inDays;
+  }
+
+  DateTime get estimatedHarvestStart =>
+      plantingDate.add(const Duration(days: 240));
+
+  DateTime get estimatedHarvestEnd =>
+      plantingDate.add(const Duration(days: 300));
+
+  PlantingCycle copyWith({
+    String? name,
+    String? variety,
+    int? spacingRowCm,
+    int? spacingColCm,
+    DateTime? plantingDate,
+    String? targetUsage,
+    String? status,
+    String? updatedAt,
+    String? deletedAt,
+    String? syncStatus,
+  }) {
+    return PlantingCycle(
+      id: id,
+      plotId: plotId,
+      name: name ?? this.name,
+      variety: variety ?? this.variety,
+      spacingRowCm: spacingRowCm ?? this.spacingRowCm,
+      spacingColCm: spacingColCm ?? this.spacingColCm,
+      plantingDate: plantingDate ?? this.plantingDate,
+      targetUsage: targetUsage ?? this.targetUsage,
+      status: status ?? this.status,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      syncStatus: syncStatus ?? this.syncStatus,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'plot_id': plotId,
+        'name': name,
+        'variety': variety,
+        'spacing_row_cm': spacingRowCm,
+        'spacing_col_cm': spacingColCm,
+        'planting_date': plantingDate.toIso8601String(),
+        'target_usage': targetUsage,
+        'status': status,
+        'updated_at': updatedAt,
+        'deleted_at': deletedAt,
+        'sync_status': syncStatus,
+      };
+
+  factory PlantingCycle.fromMap(Map<String, dynamic> map) => PlantingCycle(
+        id: map['id'] as String,
+        plotId: map['plot_id'] as String,
+        name: map['name'] as String,
+        variety: (map['variety'] as String?) ?? 'Lokal',
+        spacingRowCm: (map['spacing_row_cm'] as num?)?.toInt() ?? 100,
+        spacingColCm: (map['spacing_col_cm'] as num?)?.toInt() ?? 80,
+        plantingDate: DateTime.parse(map['planting_date'] as String),
+        targetUsage:
+            (map['target_usage'] as String?) ?? 'Pakan, Keripik & Jual Mentah',
+        status: (map['status'] as String?) ?? 'aktif',
+        updatedAt: map['updated_at'] as String,
+        deletedAt: map['deleted_at'] as String?,
+        syncStatus: (map['sync_status'] as String?) ?? 'pending',
+      );
+}
+
+class ScheduleTask {
+  final String id;
+  final String cycleId;
+  final String title;
+  final String category; // persiapan | tanam | pupuk | rawat | hama | panen
+  final DateTime dueDate;
+  final String notes;
+  final bool isDone;
+  final bool notifyEnabled;
+  final int notificationId;
+  final String updatedAt;
+  final String? deletedAt;
+  final String syncStatus;
+
+  const ScheduleTask({
+    required this.id,
+    required this.cycleId,
+    required this.title,
+    required this.category,
+    required this.dueDate,
+    this.notes = '',
+    this.isDone = false,
+    this.notifyEnabled = true,
+    required this.notificationId,
+    required this.updatedAt,
+    this.deletedAt,
+    this.syncStatus = 'pending',
+  });
+
+  ScheduleTask copyWith({
+    String? title,
+    String? category,
+    DateTime? dueDate,
+    String? notes,
+    bool? isDone,
+    bool? notifyEnabled,
+    int? notificationId,
+    String? updatedAt,
+    String? deletedAt,
+    String? syncStatus,
+  }) {
+    return ScheduleTask(
+      id: id,
+      cycleId: cycleId,
+      title: title ?? this.title,
+      category: category ?? this.category,
+      dueDate: dueDate ?? this.dueDate,
+      notes: notes ?? this.notes,
+      isDone: isDone ?? this.isDone,
+      notifyEnabled: notifyEnabled ?? this.notifyEnabled,
+      notificationId: notificationId ?? this.notificationId,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      syncStatus: syncStatus ?? this.syncStatus,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'cycle_id': cycleId,
+        'title': title,
+        'category': category,
+        'due_date': dueDate.toIso8601String(),
+        'notes': notes,
+        'is_done': isDone ? 1 : 0,
+        'notify_enabled': notifyEnabled ? 1 : 0,
+        'notification_id': notificationId,
+        'updated_at': updatedAt,
+        'deleted_at': deletedAt,
+        'sync_status': syncStatus,
+      };
+
+  factory ScheduleTask.fromMap(Map<String, dynamic> map) => ScheduleTask(
+        id: map['id'] as String,
+        cycleId: map['cycle_id'] as String,
+        title: map['title'] as String,
+        category: (map['category'] as String?) ?? 'rawat',
+        dueDate: DateTime.parse(map['due_date'] as String),
+        notes: (map['notes'] as String?) ?? '',
+        isDone: ((map['is_done'] as num?)?.toInt() ?? 0) == 1,
+        notifyEnabled: ((map['notify_enabled'] as num?)?.toInt() ?? 1) == 1,
+        notificationId: (map['notification_id'] as num?)?.toInt() ?? 1000,
+        updatedAt: map['updated_at'] as String,
+        deletedAt: map['deleted_at'] as String?,
+        syncStatus: (map['sync_status'] as String?) ?? 'pending',
+      );
+}
+
+class FarmTransaction {
+  final String id;
+  final String cycleId;
+  final String type; // 'expense' | 'income'
+  final String category;
+  final double amountIdr;
+  final double weightKg;
+  final String salesChannel;
+  final DateTime txDate;
+  final String note;
+  final String updatedAt;
+  final String? deletedAt;
+  final String syncStatus;
+
+  const FarmTransaction({
+    required this.id,
+    required this.cycleId,
+    required this.type,
+    required this.category,
+    required this.amountIdr,
+    this.weightKg = 0,
+    this.salesChannel = '',
+    required this.txDate,
+    this.note = '',
+    required this.updatedAt,
+    this.deletedAt,
+    this.syncStatus = 'pending',
+  });
+
+  bool get isIncome => type == 'income';
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'cycle_id': cycleId,
+        'type': type,
+        'category': category,
+        'amount_idr': amountIdr,
+        'weight_kg': weightKg,
+        'sales_channel': salesChannel,
+        'tx_date': txDate.toIso8601String(),
+        'note': note,
+        'updated_at': updatedAt,
+        'deleted_at': deletedAt,
+        'sync_status': syncStatus,
+      };
+
+  factory FarmTransaction.fromMap(Map<String, dynamic> map) => FarmTransaction(
+        id: map['id'] as String,
+        cycleId: map['cycle_id'] as String,
+        type: map['type'] as String,
+        category: map['category'] as String,
+        amountIdr: (map['amount_idr'] as num).toDouble(),
+        weightKg: (map['weight_kg'] as num?)?.toDouble() ?? 0,
+        salesChannel: (map['sales_channel'] as String?) ?? '',
+        txDate: DateTime.parse(map['tx_date'] as String),
+        note: (map['note'] as String?) ?? '',
+        updatedAt: map['updated_at'] as String,
+        deletedAt: map['deleted_at'] as String?,
+        syncStatus: (map['sync_status'] as String?) ?? 'pending',
+      );
+}
+
+class PestLog {
+  final String id;
+  final String cycleId;
+  final DateTime observedAt;
+  final List<String> symptomIds;
+  final String suspectedPest;
+  final int matchScore;
+  final String? photoPath;
+  final String aiLabel;
+  final String actionTaken;
+  final String note;
+  final String updatedAt;
+  final String? deletedAt;
+  final String syncStatus;
+
+  const PestLog({
+    required this.id,
+    required this.cycleId,
+    required this.observedAt,
+    required this.symptomIds,
+    required this.suspectedPest,
+    required this.matchScore,
+    this.photoPath,
+    this.aiLabel = '',
+    this.actionTaken = '',
+    this.note = '',
+    required this.updatedAt,
+    this.deletedAt,
+    this.syncStatus = 'pending',
+  });
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'cycle_id': cycleId,
+        'observed_at': observedAt.toIso8601String(),
+        'symptom_ids': jsonEncode(symptomIds),
+        'suspected_pest': suspectedPest,
+        'match_score': matchScore,
+        'photo_path': photoPath,
+        'ai_label': aiLabel,
+        'action_taken': actionTaken,
+        'note': note,
+        'updated_at': updatedAt,
+        'deleted_at': deletedAt,
+        'sync_status': syncStatus,
+      };
+
+  factory PestLog.fromMap(Map<String, dynamic> map) {
+    List<String> symptoms = [];
+    final raw = map['symptom_ids'] as String?;
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        symptoms = List<String>.from(jsonDecode(raw) as List<dynamic>);
+      } catch (_) {
+        symptoms = [];
+      }
+    }
+    return PestLog(
+      id: map['id'] as String,
+      cycleId: map['cycle_id'] as String,
+      observedAt: DateTime.parse(map['observed_at'] as String),
+      symptomIds: symptoms,
+      suspectedPest: (map['suspected_pest'] as String?) ?? 'Belum pasti',
+      matchScore: (map['match_score'] as num?)?.toInt() ?? 0,
+      photoPath: map['photo_path'] as String?,
+      aiLabel: (map['ai_label'] as String?) ?? '',
+      actionTaken: (map['action_taken'] as String?) ?? '',
+      note: (map['note'] as String?) ?? '',
+      updatedAt: map['updated_at'] as String,
+      deletedAt: map['deleted_at'] as String?,
+      syncStatus: (map['sync_status'] as String?) ?? 'pending',
+    );
+  }
+}
