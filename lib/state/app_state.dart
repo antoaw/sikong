@@ -242,6 +242,30 @@ class AppState extends ChangeNotifier {
     await _syncNotifications();
   }
 
+  Future<void> updateTask({
+    required ScheduleTask existing,
+    required String title,
+    required String category,
+    required DateTime dueDate,
+    required String notes,
+  }) async {
+    final updated = existing.copyWith(
+      title: title.trim(),
+      category: category,
+      dueDate: DateTime(dueDate.year, dueDate.month, dueDate.day),
+      notes: notes.trim(),
+    );
+    await _db.upsertTask(updated);
+    await refreshAll();
+    await _syncNotifications();
+  }
+
+  Future<void> deleteTask(ScheduleTask task) async {
+    await NotificationService.instance.cancelTaskReminder(task.notificationId);
+    await _db.softDeleteTask(task.id);
+    await refreshAll();
+  }
+
   // ---------------- TRANSACTIONS ----------------
 
   Future<void> addTransaction({
