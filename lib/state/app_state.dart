@@ -6,6 +6,7 @@ import '../data/database_helper.dart';
 import '../models/models.dart';
 import '../services/cloud_sync_service.dart';
 import '../services/notification_service.dart';
+import '../services/report_service.dart';
 
 class AppState extends ChangeNotifier {
   final DatabaseHelper _db = DatabaseHelper.instance;
@@ -17,6 +18,7 @@ class AppState extends ChangeNotifier {
   FarmerProfile? farmer;
   List<Plot> plots = [];
   List<PlantingCycle> cycles = [];
+  List<PlantingBed> beds = [];
   List<ScheduleTask> tasks = [];
   List<FarmTransaction> transactions = [];
   List<PestLog> pestLogs = [];
@@ -24,6 +26,7 @@ class AppState extends ChangeNotifier {
   List<SeedStock> seedStocks = [];
   List<BuyerPrice> buyerPrices = [];
   List<GroupMember> groupMembers = [];
+  List<ActivityLogEntry> activityLogs = [];
 
   String supabaseUrl = '';
   String supabaseAnonKey = '';
@@ -77,6 +80,9 @@ class AppState extends ChangeNotifier {
   List<PlantingCycle> cyclesForPlot(String plotId) =>
       cycles.where((c) => c.plotId == plotId).toList();
 
+  List<PlantingBed> bedsForCycle(String cycleId) =>
+      beds.where((b) => b.cycleId == cycleId).toList();
+
   List<ScheduleTask> tasksForCycle(String cycleId) =>
       tasks.where((t) => t.cycleId == cycleId).toList();
 
@@ -107,6 +113,7 @@ class AppState extends ChangeNotifier {
     farmer = await _db.getFarmerProfile();
     plots = await _db.getPlots();
     cycles = await _db.getCycles();
+    beds = await _db.getBeds();
     tasks = await _db.getTasks();
     transactions = await _db.getTransactions();
     pestLogs = await _db.getPestLogs();
@@ -114,6 +121,7 @@ class AppState extends ChangeNotifier {
     seedStocks = await _db.getSeedStocks();
     buyerPrices = await _db.getBuyerPrices();
     groupMembers = await _db.getGroupMembers();
+    activityLogs = await _db.getActivityLogs();
 
     supabaseUrl = await _db.getSetting('supabase_url');
     supabaseAnonKey = await _db.getSetting('supabase_anon_key');
@@ -153,6 +161,45 @@ class AppState extends ChangeNotifier {
       isAuthenticated = false;
       notifyListeners();
     }
+  }
+
+  Future<void> _recordActivity({
+    required String category,
+    required String action,
+    required String title,
+    String detail = '',
+  }) async {
+    final now = DateTime.now();
+    final entry = ActivityLogEntry(
+      id: _uuid.v4(),
+      timestamp: now,
+      category: category,
+      action: action,
+      title: title.trim(),
+      detail: detail.trim(),
+      updatedAt: now.toUtc().toIso8601String(),
+    );
+    await _db.insertActivityLog(entry);
+  }
+
+  Future<void> logActivity({
+    required String category,
+    required String action,
+    required String title,
+    String detail = '',
+  }) async {
+    await _recordActivity(
+      category: category,
+      action: action,
+      title: title,
+      detail: detail,
+    );
+    await refreshAll();
+  }
+
+  Future<void> deleteActivityLog(String id) async {
+    await _db.softDeleteActivityLog(id);
+    await refreshAll();
   }
 
   Future<void> _syncNotifications() async {
@@ -201,12 +248,18 @@ class AppState extends ChangeNotifier {
       requireLogin: resolvedRequireLogin,
     );
     await _db.saveFarmerProfile(updated);
+    await _recordActivity(
+      category: 'sistem',
+      action: 'ubah',
+      title: 'Memperbarui profil petani',
+      detail: '${updated.name} (${updated.totalLandHa} ha)',
+    );
     NotificationService.instance.setTimezone(timezone);
     await refreshAll();
     await _syncNotifications();
   }
 
-  // ---------------- PLOTS & CYCLES (+ MUTASI STOK BIBIT) ----------------
+  // ---------------- PLOTS & CYCLES ----------------
 
   Future<void> savePlot({
     String? existingId,
@@ -229,11 +282,26 @@ class AppState extends ChangeNotifier {
       updatedAt: nowIso,
     );
     await _db.upsertPlot(plot);
+    await _recordActivity(
+      category: 'kebun',
+      action: existingId == null ? 'tambah' : 'ubah',
+      title: existingId == null ? 'Tambah petak: ${plot.name}' : 'Edit petak: ${plot.name}',
+      detail: 'Luas ${plot.areaHa} ha • pH ${plot.soilPh?.toStringAsFixed(1) ?? '-'}',
+    );
     await refreshAll();
   }
 
   Future<void> deletePlot(String plotId) async {
+    String plotName = 'Petak';
+    for (final p in plots) {
+      if (p.id == plotId) plotName = p.name;
+    }
     await _db.softDeletePlot(plotId);
+    await _recordActivity(
+      category: 'kebun',
+      action: 'hapus',
+      title: 'Hapus petak: $plotName',
+    );
     await refreshAll();
     await _syncNotifications();
   }
@@ -265,18 +333,25 @@ class AppState extends ChangeNotifier {
     );
     await _db.createCycleWithSchedule(cycle: cycle, areaHa: plot.areaHa);
 
-    // Mutasi stok bibit otomatis jika petani memilih ambil dari stok jenis bibit
+    var seedNote = '';
     if (deductSeedStockId != null && deductSeedQty > 0) {
       for (final stock in seedStocks) {
         if (stock.id == deductSeedStockId) {
           final remaining =
               (stock.quantity - deductSeedQty).clamp(0, stock.quantity);
           await _db.upsertSeedStock(stock.copyWith(quantity: remaining));
+          seedNote = ' • Potong stok ${stock.seedType}: $deductSeedQty stek';
           break;
         }
       }
     }
 
+    await _recordActivity(
+      category: 'kebun',
+      action: 'tambah',
+      title: 'Buat periode tanam: ${cycle.name}',
+      detail: '${plot.name} • Varietas ${cycle.variety}$seedNote',
+    );
     selectedCycleId = cycle.id;
     await refreshAll();
     await _syncNotifications();
@@ -285,6 +360,11 @@ class AppState extends ChangeNotifier {
   Future<void> toggleCycleStatus(PlantingCycle cycle) async {
     final nextStatus = cycle.status == 'aktif' ? 'panen' : 'aktif';
     await _db.updateCycle(cycle.copyWith(status: nextStatus));
+    await _recordActivity(
+      category: 'kebun',
+      action: 'ubah',
+      title: 'Status periode ${cycle.name}: ${nextStatus.toUpperCase()}',
+    );
     await refreshAll();
   }
 
@@ -294,14 +374,94 @@ class AppState extends ChangeNotifier {
       cycle: cycle,
       areaHa: plot?.areaHa ?? 0.5,
     );
+    await _recordActivity(
+      category: 'jadwal',
+      action: 'ubah',
+      title: 'Buat ulang jadwal otomatis: ${cycle.name}',
+    );
     await refreshAll();
     await _syncNotifications();
   }
 
   Future<void> deleteCycle(String cycleId) async {
+    String cycleName = 'Siklus';
+    for (final c in cycles) {
+      if (c.id == cycleId) cycleName = c.name;
+    }
     await _db.softDeleteCycle(cycleId);
+    await _recordActivity(
+      category: 'kebun',
+      action: 'hapus',
+      title: 'Hapus periode tanam: $cycleName',
+    );
     await refreshAll();
     await _syncNotifications();
+  }
+
+  // ---------------- PLANTING BEDS (BEDENGAN UJI COBA) ----------------
+
+  Future<void> saveBed({
+    String? existingId,
+    required String cycleId,
+    required String bedName,
+    required int plantCount,
+    required String seedVariety,
+    required String fertilizerType,
+    required String fertilizerDetail,
+    required double treatmentCostIdr,
+    required DateTime plantedDate,
+    int harvestedPlants = 0,
+    double harvestKg = 0,
+    double harvestPricePerKg = 1800,
+    String qualityNote = '',
+    String? photoPath,
+    String note = '',
+  }) async {
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    final bed = PlantingBed(
+      id: existingId ?? _uuid.v4(),
+      cycleId: cycleId,
+      bedName: bedName.trim(),
+      plantCount: plantCount,
+      seedVariety: seedVariety.trim(),
+      fertilizerType: fertilizerType,
+      fertilizerDetail: fertilizerDetail.trim(),
+      treatmentCostIdr: treatmentCostIdr,
+      plantedDate:
+          DateTime(plantedDate.year, plantedDate.month, plantedDate.day),
+      harvestedPlants: harvestedPlants,
+      harvestKg: harvestKg,
+      harvestPricePerKg: harvestPricePerKg <= 0 ? 1800 : harvestPricePerKg,
+      qualityNote: qualityNote.trim(),
+      photoPath: photoPath,
+      note: note.trim(),
+      updatedAt: nowIso,
+    );
+    await _db.upsertBed(bed);
+    final harvestDesc = bed.isHarvested
+        ? ' • Panen ${bed.harvestKg.toStringAsFixed(0)} kg (${bed.kgPerPlant.toStringAsFixed(2)} kg/pokok)'
+        : '';
+    await _recordActivity(
+      category: 'bedengan',
+      action: existingId == null ? 'tambah' : 'ubah',
+      title: existingId == null
+          ? 'Tambah ${bed.bedName} (${bed.plantCount} pokok)'
+          : 'Update ${bed.bedName}',
+      detail:
+          'Bibit: ${bed.seedVariety} • ${bed.fertilizerType} • Biaya ${ReportService.formatRupiah(bed.treatmentCostIdr)}$harvestDesc',
+    );
+    await refreshAll();
+  }
+
+  Future<void> deleteBed(PlantingBed bed) async {
+    await _db.softDeleteBed(bed.id);
+    await _recordActivity(
+      category: 'bedengan',
+      action: 'hapus',
+      title: 'Hapus ${bed.bedName}',
+      detail: '${bed.plantCount} pokok • ${bed.seedVariety}',
+    );
+    await refreshAll();
   }
 
   // ---------------- SCHEDULE TASKS ----------------
@@ -309,6 +469,13 @@ class AppState extends ChangeNotifier {
   Future<void> toggleTaskDone(ScheduleTask task) async {
     final updated = task.copyWith(isDone: !task.isDone);
     await _db.upsertTask(updated);
+    await _recordActivity(
+      category: 'jadwal',
+      action: updated.isDone ? 'selesai' : 'ubah',
+      title: updated.isDone
+          ? 'Selesai jadwal: ${task.title}'
+          : 'Batal selesai jadwal: ${task.title}',
+    );
     await refreshAll();
     await _syncNotifications();
   }
@@ -342,6 +509,12 @@ class AppState extends ChangeNotifier {
       updatedAt: nowIso,
     );
     await _db.upsertTask(task);
+    await _recordActivity(
+      category: 'jadwal',
+      action: 'tambah',
+      title: 'Tambah jadwal: ${task.title}',
+      detail: 'Kategori: $category',
+    );
     await refreshAll();
     await _syncNotifications();
   }
@@ -360,6 +533,11 @@ class AppState extends ChangeNotifier {
       notes: notes.trim(),
     );
     await _db.upsertTask(updated);
+    await _recordActivity(
+      category: 'jadwal',
+      action: 'ubah',
+      title: 'Edit jadwal: ${updated.title}',
+    );
     await refreshAll();
     await _syncNotifications();
   }
@@ -367,10 +545,15 @@ class AppState extends ChangeNotifier {
   Future<void> deleteTask(ScheduleTask task) async {
     await NotificationService.instance.cancelTaskReminder(task.notificationId);
     await _db.softDeleteTask(task.id);
+    await _recordActivity(
+      category: 'jadwal',
+      action: 'hapus',
+      title: 'Hapus jadwal: ${task.title}',
+    );
     await refreshAll();
   }
 
-  // ---------------- TRANSACTIONS (TAMBAH + EDIT + HAPUS) ----------------
+  // ---------------- TRANSACTIONS ----------------
 
   Future<void> saveTransaction({
     String? existingId,
@@ -397,11 +580,32 @@ class AppState extends ChangeNotifier {
       updatedAt: nowIso,
     );
     await _db.upsertTransaction(tx);
+    final label = tx.isIncome
+        ? (salesChannel.isNotEmpty ? salesChannel : 'Panen')
+        : category;
+    await _recordActivity(
+      category: 'keuangan',
+      action: existingId == null ? 'tambah' : 'ubah',
+      title: '${tx.isIncome ? 'Catat pemasukan' : 'Catat biaya'}: $label',
+      detail:
+          '${ReportService.formatRupiah(amountIdr)}${weightKg > 0 ? ' • ${weightKg.toStringAsFixed(0)} kg' : ''}',
+    );
     await refreshAll();
   }
 
   Future<void> deleteTransaction(String txId) async {
+    String desc = 'Transaksi';
+    for (final t in transactions) {
+      if (t.id == txId) {
+        desc = '${t.category} (${ReportService.formatRupiah(t.amountIdr)})';
+      }
+    }
     await _db.softDeleteTransaction(txId);
+    await _recordActivity(
+      category: 'keuangan',
+      action: 'hapus',
+      title: 'Hapus transaksi: $desc',
+    );
     await refreshAll();
   }
 
@@ -432,11 +636,23 @@ class AppState extends ChangeNotifier {
       updatedAt: now.toUtc().toIso8601String(),
     );
     await _db.insertPestLog(log);
+    await _recordActivity(
+      category: 'hama',
+      action: 'tambah',
+      title: 'Catat hama/penyakit: $suspectedPest',
+      detail:
+          'Label AI: $aiLabel${photoPath != null ? ' • Dengan foto' : ''}',
+    );
     await refreshAll();
   }
 
   Future<void> deletePestLog(String logId) async {
     await _db.softDeletePestLog(logId);
+    await _recordActivity(
+      category: 'hama',
+      action: 'hapus',
+      title: 'Hapus catatan hama/penyakit',
+    );
     await refreshAll();
   }
 
@@ -463,11 +679,27 @@ class AppState extends ChangeNotifier {
       updatedAt: nowIso,
     );
     await _db.upsertInventoryItem(item);
+    await _recordActivity(
+      category: 'inventaris',
+      action: existingId == null ? 'tambah' : 'ubah',
+      title: '${existingId == null ? 'Tambah' : 'Edit'} inventaris: ${item.name}',
+      detail:
+          '${item.quantity} unit x ${ReportService.formatRupiah(item.priceIdr)} • $condition',
+    );
     await refreshAll();
   }
 
   Future<void> deleteInventoryItem(String id) async {
+    String name = 'Barang';
+    for (final it in inventoryItems) {
+      if (it.id == id) name = it.name;
+    }
     await _db.softDeleteInventoryItem(id);
+    await _recordActivity(
+      category: 'inventaris',
+      action: 'hapus',
+      title: 'Hapus inventaris: $name',
+    );
     await refreshAll();
   }
 
@@ -492,11 +724,27 @@ class AppState extends ChangeNotifier {
       updatedAt: nowIso,
     );
     await _db.upsertSeedStock(stock);
+    await _recordActivity(
+      category: 'bibit',
+      action: existingId == null ? 'tambah' : 'ubah',
+      title: '${existingId == null ? 'Tambah' : 'Edit'} bibit: ${stock.seedType}',
+      detail:
+          '${stock.quantity} stek • Asal: ${stock.origin.isEmpty ? '-' : stock.origin}',
+    );
     await refreshAll();
   }
 
   Future<void> deleteSeedStock(String id) async {
+    String name = 'Bibit';
+    for (final s in seedStocks) {
+      if (s.id == id) name = s.seedType;
+    }
     await _db.softDeleteSeedStock(id);
+    await _recordActivity(
+      category: 'bibit',
+      action: 'hapus',
+      title: 'Hapus stok bibit: $name',
+    );
     await refreshAll();
   }
 
@@ -525,11 +773,22 @@ class AppState extends ChangeNotifier {
       updatedAt: nowIso,
     );
     await _db.upsertBuyerPrice(item);
+    await _recordActivity(
+      category: 'bisnis',
+      action: existingId == null ? 'tambah' : 'ubah',
+      title: 'Catat harga pembeli: ${item.buyerName}',
+      detail: '$productType • ${ReportService.formatRupiah(pricePerKg)}/kg',
+    );
     await refreshAll();
   }
 
   Future<void> deleteBuyerPrice(String id) async {
     await _db.softDeleteBuyerPrice(id);
+    await _recordActivity(
+      category: 'bisnis',
+      action: 'hapus',
+      title: 'Hapus catatan harga pembeli',
+    );
     await refreshAll();
   }
 
@@ -559,11 +818,22 @@ class AppState extends ChangeNotifier {
       updatedAt: nowIso,
     );
     await _db.upsertGroupMember(member);
+    await _recordActivity(
+      category: 'kelompok',
+      action: existingId == null ? 'tambah' : 'ubah',
+      title: '${existingId == null ? 'Tambah' : 'Edit'} anggota: ${member.memberName}',
+      detail: 'Luas $areaHa ha • Varietas $variety',
+    );
     await refreshAll();
   }
 
   Future<void> deleteGroupMember(String id) async {
     await _db.softDeleteGroupMember(id);
+    await _recordActivity(
+      category: 'kelompok',
+      action: 'hapus',
+      title: 'Hapus anggota kelompok tani',
+    );
     await refreshAll();
   }
 
@@ -583,6 +853,14 @@ class AppState extends ChangeNotifier {
       supabaseUrl: supabaseUrl,
       anonKey: supabaseAnonKey,
     );
+    await _recordActivity(
+      category: 'sistem',
+      action: 'sync',
+      title: result.success
+          ? 'Sinkronisasi Supabase berhasil'
+          : 'Sinkronisasi Supabase gagal',
+      detail: result.message,
+    );
     await refreshAll();
     return result;
   }
@@ -591,6 +869,11 @@ class AppState extends ChangeNotifier {
 
   Future<int> restoreBackupJson(String jsonContent) async {
     final count = await _db.importAllDataFromJson(jsonContent);
+    await _recordActivity(
+      category: 'sistem',
+      action: 'ubah',
+      title: 'Restore backup JSON ($count data)',
+    );
     await refreshAll();
     await _syncNotifications();
     return count;
