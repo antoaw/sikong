@@ -10,13 +10,14 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._();
 
   static const _dbName = 'sikong_v1.db';
-  static const _dbVersion = 3;
+  static const _dbVersion = 4;
   static const _uuid = Uuid();
 
   static const syncableTables = [
     'farmers',
     'plots',
     'planting_cycles',
+    'beds',
     'schedule_tasks',
     'transactions',
     'pest_logs',
@@ -24,6 +25,7 @@ class DatabaseHelper {
     'seed_stocks',
     'buyer_prices',
     'group_members',
+    'activity_logs',
   ];
 
   Database? _database;
@@ -149,6 +151,7 @@ class DatabaseHelper {
 
     await _createV2Tables(db);
     await _createV3Tables(db);
+    await _createV4Tables(db);
     await _seedInitialData(db);
   }
 
@@ -224,6 +227,45 @@ class DatabaseHelper {
     ''');
   }
 
+  Future<void> _createV4Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS beds (
+        id TEXT PRIMARY KEY,
+        cycle_id TEXT NOT NULL,
+        bed_name TEXT NOT NULL,
+        plant_count INTEGER NOT NULL,
+        seed_variety TEXT DEFAULT 'Lokal',
+        fertilizer_type TEXT DEFAULT 'Pupuk Kompos / Kandang',
+        fertilizer_detail TEXT,
+        treatment_cost_idr REAL DEFAULT 0,
+        planted_date TEXT NOT NULL,
+        harvested_plants INTEGER DEFAULT 0,
+        harvest_kg REAL DEFAULT 0,
+        harvest_price_per_kg REAL DEFAULT 1800,
+        quality_note TEXT,
+        photo_path TEXT,
+        note TEXT,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        sync_status TEXT DEFAULT 'pending'
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS activity_logs (
+        id TEXT PRIMARY KEY,
+        timestamp TEXT NOT NULL,
+        category TEXT DEFAULT 'sistem',
+        action TEXT DEFAULT 'catatan',
+        title TEXT NOT NULL,
+        detail TEXT,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        sync_status TEXT DEFAULT 'pending'
+      )
+    ''');
+  }
+
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       final cols = await db.rawQuery('PRAGMA table_info(farmers)');
@@ -255,6 +297,9 @@ class DatabaseHelper {
     }
     if (oldVersion < 3) {
       await _createV3Tables(db);
+    }
+    if (oldVersion < 4) {
+      await _createV4Tables(db);
     }
   }
 
@@ -756,6 +801,78 @@ class DatabaseHelper {
     final nowIso = DateTime.now().toUtc().toIso8601String();
     await db.update(
       'group_members',
+      {'deleted_at': nowIso, 'updated_at': nowIso, 'sync_status': 'pending'},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  // ---------------- PLANTING BEDS (BEDENGAN UJI COBA) ----------------
+
+  Future<List<PlantingBed>> getBeds({String? cycleId}) async {
+    final db = await database;
+    final rows = await db.query(
+      'beds',
+      where: cycleId == null
+          ? 'deleted_at IS NULL'
+          : 'cycle_id = ? AND deleted_at IS NULL',
+      whereArgs: cycleId == null ? null : [cycleId],
+      orderBy: 'planted_date ASC, bed_name ASC',
+    );
+    return rows.map(PlantingBed.fromMap).toList();
+  }
+
+  Future<void> upsertBed(PlantingBed bed) async {
+    final db = await database;
+    final updated = bed.copyWith(
+      updatedAt: DateTime.now().toUtc().toIso8601String(),
+      syncStatus: 'pending',
+    );
+    await db.insert(
+      'beds',
+      updated.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> softDeleteBed(String id) async {
+    final db = await database;
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    await db.update(
+      'beds',
+      {'deleted_at': nowIso, 'updated_at': nowIso, 'sync_status': 'pending'},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  // ---------------- ACTIVITY LOGS (RIWAYAT AKTIVITAS) ----------------
+
+  Future<List<ActivityLogEntry>> getActivityLogs({int limit = 300}) async {
+    final db = await database;
+    final rows = await db.query(
+      'activity_logs',
+      where: 'deleted_at IS NULL',
+      orderBy: 'timestamp DESC',
+      limit: limit,
+    );
+    return rows.map(ActivityLogEntry.fromMap).toList();
+  }
+
+  Future<void> insertActivityLog(ActivityLogEntry entry) async {
+    final db = await database;
+    await db.insert(
+      'activity_logs',
+      entry.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> softDeleteActivityLog(String id) async {
+    final db = await database;
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    await db.update(
+      'activity_logs',
       {'deleted_at': nowIso, 'updated_at': nowIso, 'sync_status': 'pending'},
       where: 'id = ?',
       whereArgs: [id],
