@@ -1,12 +1,14 @@
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sikong/models/models.dart';
+import 'package:sikong/services/bed_analysis_service.dart';
 import 'package:sikong/services/business_calculator_service.dart';
 import 'package:sikong/services/calculator_service.dart';
 import 'package:sikong/services/diagnosis_service.dart';
 import 'package:sikong/services/export_service.dart';
 import 'package:sikong/services/report_service.dart';
 import 'package:sikong/services/schedule_service.dart';
+import 'package:sikong/utils/rupiah_input_formatter.dart';
 
 void main() {
   group('CalculatorService', () {
@@ -235,6 +237,59 @@ void main() {
       final rawText = utf8.decode(fullXlsx, allowMalformed: true);
       expect(rawText, contains('TOTAL HARGA INVENTARIS'));
       expect(rawText, contains('Singkong Mentega'));
+    });
+  });
+
+  group('RupiahInputFormatter & BedAnalysisService (v1.3)', () {
+    test('memformat dan mem-parse angka Rupiah bertitik dengan benar', () {
+      expect(RupiahInputFormatter.formatDigits('2500000'), '2.500.000');
+      expect(RupiahInputFormatter.formatDigits('1800'), '1.800');
+      expect(RupiahInputFormatter.parse('2.500.000'), 2500000);
+      expect(RupiahInputFormatter.parse('Rp 350.000'), 350000);
+    });
+
+    test('membandingkan perlakuan bedengan Kompos vs Tanpa Pupuk', () {
+      final nowIso = DateTime.now().toUtc().toIso8601String();
+      final bed1 = PlantingBed(
+        id: 'b-1',
+        cycleId: 'c-1',
+        bedName: 'Bedengan 1',
+        plantCount: 100,
+        seedVariety: 'Bibit A',
+        fertilizerType: 'Pupuk Kompos / Kandang',
+        fertilizerDetail: 'Kompos 2 karung',
+        treatmentCostIdr: 120000,
+        plantedDate: DateTime(2026, 12, 1),
+        harvestedPlants: 100,
+        harvestKg: 420,
+        harvestPricePerKg: 1800,
+        updatedAt: nowIso,
+      );
+      final bed2 = PlantingBed(
+        id: 'b-2',
+        cycleId: 'c-1',
+        bedName: 'Bedengan 2',
+        plantCount: 100,
+        seedVariety: 'Bibit B',
+        fertilizerType: 'Tanpa Pupuk (Kontrol)',
+        treatmentCostIdr: 0,
+        plantedDate: DateTime(2026, 12, 1),
+        harvestedPlants: 100,
+        harvestKg: 260,
+        harvestPricePerKg: 1800,
+        updatedAt: nowIso,
+      );
+
+      final report = BedAnalysisService.analyze([bed1, bed2]);
+      expect(report.totalPlants, 200);
+      expect(report.highestYieldBed?.id, 'b-1');
+      expect(report.highestProfitBed?.id, 'b-1');
+      expect(report.mostCostEfficientBed?.id, 'b-2');
+      expect(bed1.kgPerPlant, closeTo(4.2, 0.001));
+      expect(bed1.netProfitIdr, 636000);
+      expect(bed2.netProfitIdr, 468000);
+      expect(report.byVariety.length, 2);
+      expect(report.byFertilizer.length, 2);
     });
   });
 }
