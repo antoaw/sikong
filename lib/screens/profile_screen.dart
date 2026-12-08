@@ -146,6 +146,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
         inventoryItems: widget.appState.inventoryItems,
         seedStocks: widget.appState.seedStocks,
         pestLogs: widget.appState.pestLogs,
+        beds: widget.appState.beds,
+        activityLogs: widget.appState.activityLogs,
+      );
+      await widget.appState.logActivity(
+        category: 'sistem',
+        action: 'ekspor',
+        title: 'Ekspor Laporan Lengkap PDF',
       );
       final tag = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
       await BackupService.shareBinaryFile(
@@ -172,6 +179,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
         inventoryItems: widget.appState.inventoryItems,
         seedStocks: widget.appState.seedStocks,
         pestLogs: widget.appState.pestLogs,
+        beds: widget.appState.beds,
+        activityLogs: widget.appState.activityLogs,
+      );
+      await widget.appState.logActivity(
+        category: 'sistem',
+        action: 'ekspor',
+        title: 'Ekspor Laporan Lengkap Excel (.xlsx)',
       );
       final tag = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
       await BackupService.shareBinaryFile(
@@ -628,6 +642,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     '${widget.appState.groupMembers.length + 1} petani (${widget.appState.totalGroupAreaHa.toStringAsFixed(2)} ha)',
                   ),
                   _statRow(
+                    'Bedengan & Riwayat Aktivitas',
+                    '${widget.appState.beds.length} bedengan • ${widget.appState.activityLogs.length} aktivitas',
+                  ),
+                  _statRow(
                     'Catatan Hama & Foto AI',
                     '${widget.appState.pestLogs.length} catatan',
                   ),
@@ -802,7 +820,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 8),
                   const Text(
-                    'SiKong v1.2.0 • Offline-First + Cloud Ready',
+                    'SiKong v1.3.0 • Offline-First + Cloud Ready',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 11, color: Colors.grey),
                   ),

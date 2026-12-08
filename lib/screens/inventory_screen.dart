@@ -6,6 +6,7 @@ import '../models/models.dart';
 import '../services/backup_service.dart';
 import '../services/report_service.dart';
 import '../state/app_state.dart';
+import '../utils/rupiah_input_formatter.dart';
 
 class InventoryScreen extends StatelessWidget {
   final AppState appState;
@@ -296,7 +297,7 @@ class InventoryScreen extends StatelessWidget {
     final isEdit = existing != null;
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final priceCtrl = TextEditingController(
-      text: existing != null ? existing.priceIdr.round().toString() : '',
+      text: RupiahInputFormatter.formatInitial(existing?.priceIdr),
     );
     final qtyCtrl = TextEditingController(
       text: existing != null ? existing.quantity.toString() : '1',
@@ -358,8 +359,10 @@ class InventoryScreen extends StatelessWidget {
                         child: TextField(
                           controller: priceCtrl,
                           keyboardType: TextInputType.number,
+                          inputFormatters: [RupiahInputFormatter()],
                           decoration: const InputDecoration(
                             labelText: 'Harga Satuan (Rp)',
+                            prefixText: 'Rp ',
                             border: OutlineInputBorder(),
                           ),
                         ),
@@ -450,11 +453,7 @@ class InventoryScreen extends StatelessWidget {
                 onPressed: () async {
                   final name = nameCtrl.text.trim();
                   if (name.isEmpty) return;
-                  final cleanPrice = priceCtrl.text
-                      .replaceAll('.', '')
-                      .replaceAll(',', '')
-                      .trim();
-                  final price = double.tryParse(cleanPrice) ?? 0;
+                  final price = RupiahInputFormatter.parse(priceCtrl.text);
                   final qty = int.tryParse(qtyCtrl.text.trim()) ?? 1;
 
                   final pickedPath = tempPhotoPath;

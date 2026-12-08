@@ -5,6 +5,7 @@ import '../services/backup_service.dart';
 import '../services/business_calculator_service.dart';
 import '../services/report_service.dart';
 import '../state/app_state.dart';
+import '../utils/rupiah_input_formatter.dart';
 
 class BusinessScreen extends StatefulWidget {
   final AppState appState;
@@ -17,11 +18,11 @@ class BusinessScreen extends StatefulWidget {
 
 class _BusinessScreenState extends State<BusinessScreen> {
   final _harvestCtrl = TextEditingController(text: '1000');
-  final _rawPriceCtrl = TextEditingController(text: '1800');
+  final _rawPriceCtrl = TextEditingController(text: '1.800');
   final _chipsYieldCtrl = TextEditingController(text: '32');
-  final _chipsPriceCtrl = TextEditingController(text: '28000');
-  final _chipsCostCtrl = TextEditingController(text: '2800');
-  final _feedValueCtrl = TextEditingController(text: '2600');
+  final _chipsPriceCtrl = TextEditingController(text: '28.000');
+  final _chipsCostCtrl = TextEditingController(text: '2.800');
+  final _feedValueCtrl = TextEditingController(text: '2.600');
   final _feedCostCtrl = TextEditingController(text: '450');
 
   static const _productTypes = [
@@ -81,18 +82,13 @@ class _BusinessScreenState extends State<BusinessScreen> {
   Widget _buildBusinessCalculatorTab() {
     final harvestKg =
         double.tryParse(_harvestCtrl.text.replaceAll(',', '.')) ?? 1000;
-    final rawPrice =
-        double.tryParse(_rawPriceCtrl.text.replaceAll('.', '')) ?? 1800;
+    final rawPrice = RupiahInputFormatter.parse(_rawPriceCtrl.text);
     final chipsYield =
         double.tryParse(_chipsYieldCtrl.text.replaceAll(',', '.')) ?? 32;
-    final chipsPrice =
-        double.tryParse(_chipsPriceCtrl.text.replaceAll('.', '')) ?? 28000;
-    final chipsCost =
-        double.tryParse(_chipsCostCtrl.text.replaceAll('.', '')) ?? 2800;
-    final feedVal =
-        double.tryParse(_feedValueCtrl.text.replaceAll('.', '')) ?? 2600;
-    final feedCost =
-        double.tryParse(_feedCostCtrl.text.replaceAll('.', '')) ?? 450;
+    final chipsPrice = RupiahInputFormatter.parse(_chipsPriceCtrl.text);
+    final chipsCost = RupiahInputFormatter.parse(_chipsCostCtrl.text);
+    final feedVal = RupiahInputFormatter.parse(_feedValueCtrl.text);
+    final feedCost = RupiahInputFormatter.parse(_feedCostCtrl.text);
 
     final result = BusinessCalculatorService.compare(
       freshHarvestKg: harvestKg,
@@ -160,7 +156,7 @@ class _BusinessScreenState extends State<BusinessScreen> {
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: _numField(_rawPriceCtrl, 'Harga Mentah (Rp/kg)'),
+                      child: _rupiahField(_rawPriceCtrl, 'Harga Mentah (Rp/kg)'),
                     ),
                   ],
                 ),
@@ -172,13 +168,15 @@ class _BusinessScreenState extends State<BusinessScreen> {
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child:
-                          _numField(_chipsPriceCtrl, 'Harga Keripik (Rp/kg)'),
+                      child: _rupiahField(
+                        _chipsPriceCtrl,
+                        'Harga Keripik (Rp/kg)',
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 10),
-                _numField(
+                _rupiahField(
                   _chipsCostCtrl,
                   'Biaya Olah Keripik (Rp / kg umbi segar)',
                 ),
@@ -186,12 +184,14 @@ class _BusinessScreenState extends State<BusinessScreen> {
                 Row(
                   children: [
                     Expanded(
-                      child: _numField(_feedValueCtrl, 'Nilai Silase (Rp/kg)'),
+                      child: _rupiahField(_feedValueCtrl, 'Nilai Silase (Rp/kg)'),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child:
-                          _numField(_feedCostCtrl, 'Biaya Fermentasi (Rp/kg)'),
+                      child: _rupiahField(
+                        _feedCostCtrl,
+                        'Biaya Fermentasi (Rp/kg)',
+                      ),
                     ),
                   ],
                 ),
@@ -216,6 +216,21 @@ class _BusinessScreenState extends State<BusinessScreen> {
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       decoration: InputDecoration(
         labelText: label,
+        border: const OutlineInputBorder(),
+        isDense: true,
+      ),
+      onChanged: (_) => setState(() {}),
+    );
+  }
+
+  Widget _rupiahField(TextEditingController ctrl, String label) {
+    return TextField(
+      controller: ctrl,
+      keyboardType: TextInputType.number,
+      inputFormatters: [RupiahInputFormatter()],
+      decoration: InputDecoration(
+        labelText: label,
+        prefixText: 'Rp ',
         border: const OutlineInputBorder(),
         isDense: true,
       ),
@@ -392,7 +407,7 @@ class _BusinessScreenState extends State<BusinessScreen> {
     final isEdit = existing != null;
     final nameCtrl = TextEditingController(text: existing?.buyerName ?? '');
     final priceCtrl = TextEditingController(
-      text: existing != null ? existing.pricePerKg.round().toString() : '',
+      text: RupiahInputFormatter.formatInitial(existing?.pricePerKg),
     );
     final locCtrl = TextEditingController(text: existing?.location ?? '');
     final waCtrl = TextEditingController(text: existing?.whatsappPhone ?? '');
@@ -440,8 +455,10 @@ class _BusinessScreenState extends State<BusinessScreen> {
                   TextField(
                     controller: priceCtrl,
                     keyboardType: TextInputType.number,
+                    inputFormatters: [RupiahInputFormatter()],
                     decoration: const InputDecoration(
                       labelText: 'Harga Beli (Rp / kg)',
+                      prefixText: 'Rp ',
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -482,11 +499,7 @@ class _BusinessScreenState extends State<BusinessScreen> {
                 onPressed: () async {
                   final name = nameCtrl.text.trim();
                   if (name.isEmpty) return;
-                  final cleanPrice = priceCtrl.text
-                      .replaceAll('.', '')
-                      .replaceAll(',', '')
-                      .trim();
-                  final price = double.tryParse(cleanPrice) ?? 0;
+                  final price = RupiahInputFormatter.parse(priceCtrl.text);
 
                   await widget.appState.saveBuyerPrice(
                     existingId: existing?.id,

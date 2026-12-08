@@ -6,11 +6,21 @@ import '../services/backup_service.dart';
 import '../services/export_service.dart';
 import '../services/report_service.dart';
 import '../state/app_state.dart';
+import '../utils/rupiah_input_formatter.dart';
 
-class FinanceScreen extends StatelessWidget {
+class FinanceScreen extends StatefulWidget {
   final AppState appState;
 
   const FinanceScreen({super.key, required this.appState});
+
+  @override
+  State<FinanceScreen> createState() => _FinanceScreenState();
+}
+
+class _FinanceScreenState extends State<FinanceScreen> {
+  String _txFilter = 'semua'; // semua | expense | income
+
+  AppState get appState => widget.appState;
 
   static const _expenseCategories = [
     'Bibit / Stek',
@@ -123,20 +133,49 @@ class FinanceScreen extends StatelessWidget {
                   'Riwayat Transaksi (ketuk untuk edit)',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                 ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('Semua'),
+                      selected: _txFilter == 'semua',
+                      onSelected: (_) => setState(() => _txFilter = 'semua'),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Biaya'),
+                      selected: _txFilter == 'expense',
+                      onSelected: (_) => setState(() => _txFilter = 'expense'),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Panen / Masuk'),
+                      selected: _txFilter == 'income',
+                      onSelected: (_) => setState(() => _txFilter = 'income'),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 8),
-                if (txList.isEmpty)
+                if (txList
+                    .where(
+                      (t) => _txFilter == 'semua' || t.type == _txFilter,
+                    )
+                    .isEmpty)
                   const Card(
                     child: Padding(
                       padding: EdgeInsets.all(20),
                       child: Text(
-                        'Belum ada catatan biaya atau hasil panen untuk siklus ini.',
+                        'Belum ada catatan transaksi untuk filter ini.',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: Colors.grey),
                       ),
                     ),
                   )
                 else
-                  ...txList.map((tx) => _buildTxTile(context, cycle, tx)),
+                  ...txList
+                      .where(
+                        (t) => _txFilter == 'semua' || t.type == _txFilter,
+                      )
+                      .map((tx) => _buildTxTile(context, cycle, tx)),
               ],
             ),
     );
@@ -510,7 +549,7 @@ class FinanceScreen extends StatelessWidget {
   }) async {
     final isEdit = existing != null;
     final amountCtrl = TextEditingController(
-      text: existing != null ? existing.amountIdr.round().toString() : '',
+      text: RupiahInputFormatter.formatInitial(existing?.amountIdr),
     );
     final weightCtrl = TextEditingController(
       text: (existing != null && existing.weightKg > 0)
@@ -589,10 +628,12 @@ class FinanceScreen extends StatelessWidget {
                   TextField(
                     controller: amountCtrl,
                     keyboardType: TextInputType.number,
+                    inputFormatters: [RupiahInputFormatter()],
                     decoration: InputDecoration(
                       labelText: isIncome
                           ? 'Total Pemasukan / Nilai (Rp)'
                           : 'Nominal Biaya (Rp)',
+                      prefixText: 'Rp ',
                       border: const OutlineInputBorder(),
                     ),
                   ),
@@ -631,11 +672,7 @@ class FinanceScreen extends StatelessWidget {
               ),
               FilledButton(
                 onPressed: () async {
-                  final rawAmount = amountCtrl.text
-                      .replaceAll('.', '')
-                      .replaceAll(',', '')
-                      .trim();
-                  final amount = double.tryParse(rawAmount) ?? 0;
+                  final amount = RupiahInputFormatter.parse(amountCtrl.text);
                   final weight =
                       double.tryParse(weightCtrl.text.replaceAll(',', '.')) ??
                           0;

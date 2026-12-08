@@ -5,6 +5,8 @@ import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../services/report_service.dart';
 import '../state/app_state.dart';
+import 'activity_log_screen.dart';
+import 'beds_screen.dart';
 import 'business_screen.dart';
 import 'calculator_screen.dart';
 import 'group_dashboard_screen.dart';
@@ -38,8 +40,20 @@ class DashboardScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('SiKong v1.2 • Singkong'),
+        title: const Text('SiKong v1.3 • Singkong'),
         actions: [
+          IconButton(
+            tooltip: 'Riwayat Aktivitas & Jurnal',
+            icon: const Icon(Icons.history),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => ActivityLogScreen(appState: appState),
+                ),
+              );
+            },
+          ),
           IconButton(
             tooltip: 'Profil, Laporan & Cloud',
             icon: const Icon(Icons.account_circle_outlined),
@@ -122,7 +136,7 @@ class DashboardScreen extends StatelessWidget {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: const Text(
-                  'v1.2 Offline',
+                  'v1.3 Offline',
                   style: TextStyle(color: Colors.white, fontSize: 12),
                 ),
               ),
@@ -273,6 +287,21 @@ class DashboardScreen extends StatelessWidget {
                         'Panen: ${dateFmt.format(activeCycle.estimatedHarvestStart)}',
                       ),
                     ),
+                    ActionChip(
+                      avatar: const Icon(Icons.view_agenda, size: 16),
+                      label: Text(
+                        '${appState.bedsForCycle(activeCycle.id).length} Bedengan '
+                        '(${appState.bedsForCycle(activeCycle.id).fold<int>(0, (s, b) => s + b.plantCount)} pkk)',
+                      ),
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => BedsScreen(appState: appState),
+                          ),
+                        );
+                      },
+                    ),
                   ],
                 ),
               ],
@@ -292,6 +321,32 @@ class DashboardScreen extends StatelessWidget {
       crossAxisSpacing: 10,
       childAspectRatio: 2.25,
       children: [
+        _quickBtn(
+          context,
+          icon: Icons.view_agenda,
+          label: 'Bedengan & Uji Pupuk',
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => BedsScreen(appState: appState),
+              ),
+            );
+          },
+        ),
+        _quickBtn(
+          context,
+          icon: Icons.history,
+          label: 'Riwayat Aktivitas',
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => ActivityLogScreen(appState: appState),
+              ),
+            );
+          },
+        ),
         _quickBtn(
           context,
           icon: Icons.calculate,
@@ -343,18 +398,6 @@ class DashboardScreen extends StatelessWidget {
               ),
             );
           },
-        ),
-        _quickBtn(
-          context,
-          icon: Icons.inventory_2,
-          label: 'Inventaris & Bibit',
-          onTap: () => onNavigateTab(3),
-        ),
-        _quickBtn(
-          context,
-          icon: Icons.picture_as_pdf,
-          label: 'PDF / Excel / Cloud',
-          onTap: () => onNavigateTab(4),
         ),
       ],
     );

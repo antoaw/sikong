@@ -4,10 +4,19 @@ import '../models/models.dart';
 import '../services/notification_service.dart';
 import '../state/app_state.dart';
 
-class ScheduleScreen extends StatelessWidget {
+class ScheduleScreen extends StatefulWidget {
   final AppState appState;
 
   const ScheduleScreen({super.key, required this.appState});
+
+  @override
+  State<ScheduleScreen> createState() => _ScheduleScreenState();
+}
+
+class _ScheduleScreenState extends State<ScheduleScreen> {
+  String _filter = 'semua'; // semua | pending | overdue | done
+
+  AppState get appState => widget.appState;
 
   static const _validCategories = [
     'persiapan',
@@ -87,26 +96,76 @@ class ScheduleScreen extends StatelessWidget {
                     ],
                   ),
                 ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        ChoiceChip(
+                          label: const Text('Semua'),
+                          selected: _filter == 'semua',
+                          onSelected: (_) => setState(() => _filter = 'semua'),
+                        ),
+                        const SizedBox(width: 6),
+                        ChoiceChip(
+                          label: const Text('Belum Selesai'),
+                          selected: _filter == 'pending',
+                          onSelected: (_) =>
+                              setState(() => _filter = 'pending'),
+                        ),
+                        const SizedBox(width: 6),
+                        ChoiceChip(
+                          label: const Text('Terlambat'),
+                          selected: _filter == 'overdue',
+                          onSelected: (_) =>
+                              setState(() => _filter = 'overdue'),
+                        ),
+                        const SizedBox(width: 6),
+                        ChoiceChip(
+                          label: const Text('Selesai'),
+                          selected: _filter == 'done',
+                          onSelected: (_) => setState(() => _filter = 'done'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
                 Expanded(
-                  child: tasks.isEmpty
-                      ? const Center(
+                  child: Builder(
+                    builder: (context) {
+                      final now = DateTime.now();
+                      final today = DateTime(now.year, now.month, now.day);
+                      final visible = tasks.where((t) {
+                        if (_filter == 'pending') return !t.isDone;
+                        if (_filter == 'done') return t.isDone;
+                        if (_filter == 'overdue') {
+                          return !t.isDone && t.dueDate.isBefore(today);
+                        }
+                        return true;
+                      }).toList();
+                      if (visible.isEmpty) {
+                        return const Center(
                           child: Padding(
                             padding: EdgeInsets.all(24),
                             child: Text(
-                              'Belum ada jadwal kegiatan.\nTekan "Tambah Jadwal" untuk membuat baru.',
+                              'Tidak ada jadwal untuk filter ini.',
                               textAlign: TextAlign.center,
                               style: TextStyle(color: Colors.grey),
                             ),
                           ),
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 90),
-                          itemCount: tasks.length,
-                          itemBuilder: (context, index) {
-                            final task = tasks[index];
-                            return _buildTaskCard(context, cycle, task);
-                          },
-                        ),
+                        );
+                      }
+                      return ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 90),
+                        itemCount: visible.length,
+                        itemBuilder: (context, index) {
+                          final task = visible[index];
+                          return _buildTaskCard(context, cycle, task);
+                        },
+                      );
+                    },
+                  ),
                 ),
               ],
             ),
