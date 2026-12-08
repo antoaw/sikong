@@ -846,3 +846,204 @@ class GroupMember {
         syncStatus: (map['sync_status'] as String?) ?? 'pending',
       );
 }
+
+class PlantingBed {
+  final String id;
+  final String cycleId;
+  final String bedName;
+  final int plantCount;
+  final String seedVariety;
+  final String fertilizerType;
+  final String fertilizerDetail;
+  final double treatmentCostIdr;
+  final DateTime plantedDate;
+  final int harvestedPlants;
+  final double harvestKg;
+  final double harvestPricePerKg;
+  final String qualityNote;
+  final String? photoPath;
+  final String note;
+  final String updatedAt;
+  final String? deletedAt;
+  final String syncStatus;
+
+  const PlantingBed({
+    required this.id,
+    required this.cycleId,
+    required this.bedName,
+    required this.plantCount,
+    required this.seedVariety,
+    this.fertilizerType = 'Pupuk Kompos / Kandang',
+    this.fertilizerDetail = '',
+    this.treatmentCostIdr = 0,
+    required this.plantedDate,
+    this.harvestedPlants = 0,
+    this.harvestKg = 0,
+    this.harvestPricePerKg = 1800,
+    this.qualityNote = '',
+    this.photoPath,
+    this.note = '',
+    required this.updatedAt,
+    this.deletedAt,
+    this.syncStatus = 'pending',
+  });
+
+  bool get isHarvested => harvestKg > 0;
+
+  int get effectivePlants =>
+      harvestedPlants > 0 ? harvestedPlants : (plantCount > 0 ? plantCount : 1);
+
+  double get survivalRatePercent =>
+      (plantCount > 0 && harvestedPlants > 0)
+          ? ((harvestedPlants / plantCount) * 100).clamp(0, 100)
+          : 100;
+
+  double get kgPerPlant => harvestKg / effectivePlants;
+
+  double get costPerPlant =>
+      plantCount > 0 ? treatmentCostIdr / plantCount : 0;
+
+  double get costPerKg => harvestKg > 0 ? treatmentCostIdr / harvestKg : 0;
+
+  double get estimatedRevenueIdr => harvestKg * harvestPricePerKg;
+
+  double get netProfitIdr => estimatedRevenueIdr - treatmentCostIdr;
+
+  double get netProfitPerPlant =>
+      plantCount > 0 ? netProfitIdr / plantCount : 0;
+
+  PlantingBed copyWith({
+    String? bedName,
+    int? plantCount,
+    String? seedVariety,
+    String? fertilizerType,
+    String? fertilizerDetail,
+    double? treatmentCostIdr,
+    DateTime? plantedDate,
+    int? harvestedPlants,
+    double? harvestKg,
+    double? harvestPricePerKg,
+    String? qualityNote,
+    String? photoPath,
+    bool clearPhotoPath = false,
+    String? note,
+    String? updatedAt,
+    String? deletedAt,
+    String? syncStatus,
+  }) {
+    return PlantingBed(
+      id: id,
+      cycleId: cycleId,
+      bedName: bedName ?? this.bedName,
+      plantCount: plantCount ?? this.plantCount,
+      seedVariety: seedVariety ?? this.seedVariety,
+      fertilizerType: fertilizerType ?? this.fertilizerType,
+      fertilizerDetail: fertilizerDetail ?? this.fertilizerDetail,
+      treatmentCostIdr: treatmentCostIdr ?? this.treatmentCostIdr,
+      plantedDate: plantedDate ?? this.plantedDate,
+      harvestedPlants: harvestedPlants ?? this.harvestedPlants,
+      harvestKg: harvestKg ?? this.harvestKg,
+      harvestPricePerKg: harvestPricePerKg ?? this.harvestPricePerKg,
+      qualityNote: qualityNote ?? this.qualityNote,
+      photoPath: clearPhotoPath ? null : (photoPath ?? this.photoPath),
+      note: note ?? this.note,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      syncStatus: syncStatus ?? this.syncStatus,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'cycle_id': cycleId,
+        'bed_name': bedName,
+        'plant_count': plantCount,
+        'seed_variety': seedVariety,
+        'fertilizer_type': fertilizerType,
+        'fertilizer_detail': fertilizerDetail,
+        'treatment_cost_idr': treatmentCostIdr,
+        'planted_date': plantedDate.toIso8601String(),
+        'harvested_plants': harvestedPlants,
+        'harvest_kg': harvestKg,
+        'harvest_price_per_kg': harvestPricePerKg,
+        'quality_note': qualityNote,
+        'photo_path': photoPath,
+        'note': note,
+        'updated_at': updatedAt,
+        'deleted_at': deletedAt,
+        'sync_status': syncStatus,
+      };
+
+  factory PlantingBed.fromMap(Map<String, dynamic> map) => PlantingBed(
+        id: map['id'] as String,
+        cycleId: map['cycle_id'] as String,
+        bedName: map['bed_name'] as String,
+        plantCount: (map['plant_count'] as num).toInt(),
+        seedVariety: (map['seed_variety'] as String?) ?? 'Lokal',
+        fertilizerType:
+            (map['fertilizer_type'] as String?) ?? 'Pupuk Kompos / Kandang',
+        fertilizerDetail: (map['fertilizer_detail'] as String?) ?? '',
+        treatmentCostIdr:
+            (map['treatment_cost_idr'] as num?)?.toDouble() ?? 0,
+        plantedDate: DateTime.parse(map['planted_date'] as String),
+        harvestedPlants: (map['harvested_plants'] as num?)?.toInt() ?? 0,
+        harvestKg: (map['harvest_kg'] as num?)?.toDouble() ?? 0,
+        harvestPricePerKg:
+            (map['harvest_price_per_kg'] as num?)?.toDouble() ?? 1800,
+        qualityNote: (map['quality_note'] as String?) ?? '',
+        photoPath: map['photo_path'] as String?,
+        note: (map['note'] as String?) ?? '',
+        updatedAt: map['updated_at'] as String,
+        deletedAt: map['deleted_at'] as String?,
+        syncStatus: (map['sync_status'] as String?) ?? 'pending',
+      );
+}
+
+class ActivityLogEntry {
+  final String id;
+  final DateTime timestamp;
+  final String category; // bedengan|jadwal|keuangan|inventaris|bibit|kebun|hama|bisnis|kelompok|manual|sistem
+  final String action; // tambah|ubah|hapus|selesai|ekspor|sync|catatan
+  final String title;
+  final String detail;
+  final String updatedAt;
+  final String? deletedAt;
+  final String syncStatus;
+
+  const ActivityLogEntry({
+    required this.id,
+    required this.timestamp,
+    required this.category,
+    required this.action,
+    required this.title,
+    this.detail = '',
+    required this.updatedAt,
+    this.deletedAt,
+    this.syncStatus = 'pending',
+  });
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'timestamp': timestamp.toIso8601String(),
+        'category': category,
+        'action': action,
+        'title': title,
+        'detail': detail,
+        'updated_at': updatedAt,
+        'deleted_at': deletedAt,
+        'sync_status': syncStatus,
+      };
+
+  factory ActivityLogEntry.fromMap(Map<String, dynamic> map) =>
+      ActivityLogEntry(
+        id: map['id'] as String,
+        timestamp: DateTime.parse(map['timestamp'] as String),
+        category: (map['category'] as String?) ?? 'sistem',
+        action: (map['action'] as String?) ?? 'catatan',
+        title: map['title'] as String,
+        detail: (map['detail'] as String?) ?? '',
+        updatedAt: map['updated_at'] as String,
+        deletedAt: map['deleted_at'] as String?,
+        syncStatus: (map['sync_status'] as String?) ?? 'pending',
+      );
+}
