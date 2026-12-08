@@ -32,7 +32,7 @@ class ExportService {
         build: (context) => [
           _pdfHeader(
             'LAPORAN UNTUNG-RUGI SINGKONG',
-            'Dicetak dari SiKong v1.2.0 pada ${_dateTimeFmt.format(DateTime.now())}',
+            'Dicetak dari SiKong v1.3.0 pada ${_dateTimeFmt.format(DateTime.now())}',
           ),
           pw.SizedBox(height: 14),
           _infoGrid([
@@ -160,6 +160,8 @@ class ExportService {
     required List<InventoryItem> inventoryItems,
     required List<SeedStock> seedStocks,
     required List<PestLog> pestLogs,
+    List<PlantingBed> beds = const [],
+    List<ActivityLogEntry> activityLogs = const [],
   }) async {
     final doc = pw.Document();
     final financeSummary = ReportService.summarize(transactions);
@@ -343,6 +345,70 @@ class ExportService {
                 ];
               }).toList(),
             ),
+          if (beds.isNotEmpty) ...[
+            pw.SizedBox(height: 14),
+            _sectionTitle('7. Uji Coba Bedengan & Perbandingan (${beds.length} bedengan)'),
+            pw.TableHelper.fromTextArray(
+              headerStyle: pw.TextStyle(
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColors.white,
+                fontSize: 8.5,
+              ),
+              headerDecoration: pw.BoxDecoration(color: PdfColor.fromHex('#2E7D32')),
+              cellStyle: const pw.TextStyle(fontSize: 8.5),
+              headers: const [
+                'Bedengan',
+                'Pokok',
+                'Bibit',
+                'Pupuk',
+                'Biaya',
+                'Panen (kg)',
+                'kg/Pokok',
+                'Laba Bersih',
+              ],
+              data: beds
+                  .map(
+                    (b) => [
+                      b.bedName,
+                      b.plantCount.toString(),
+                      b.seedVariety,
+                      b.fertilizerType.split('(').first.trim(),
+                      ReportService.formatRupiah(b.treatmentCostIdr),
+                      b.isHarvested ? b.harvestKg.toStringAsFixed(1) : '-',
+                      b.isHarvested ? b.kgPerPlant.toStringAsFixed(2) : '-',
+                      b.isHarvested
+                          ? ReportService.formatRupiah(b.netProfitIdr)
+                          : '-',
+                    ],
+                  )
+                  .toList(),
+            ),
+          ],
+          if (activityLogs.isNotEmpty) ...[
+            pw.SizedBox(height: 14),
+            _sectionTitle('8. Riwayat Aktivitas Terbaru (${activityLogs.take(40).length} entri)'),
+            pw.TableHelper.fromTextArray(
+              headerStyle: pw.TextStyle(
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColors.white,
+                fontSize: 8.5,
+              ),
+              headerDecoration: pw.BoxDecoration(color: PdfColor.fromHex('#2E7D32')),
+              cellStyle: const pw.TextStyle(fontSize: 8.5),
+              headers: const ['Waktu', 'Kategori', 'Aktivitas', 'Keterangan'],
+              data: activityLogs
+                  .take(40)
+                  .map(
+                    (a) => [
+                      _dateTimeFmt.format(a.timestamp),
+                      a.category.toUpperCase(),
+                      a.title,
+                      a.detail.isEmpty ? '-' : a.detail,
+                    ],
+                  )
+                  .toList(),
+            ),
+          ],
         ],
       ),
     );
@@ -361,6 +427,8 @@ class ExportService {
     required List<InventoryItem> inventoryItems,
     required List<SeedStock> seedStocks,
     required List<PestLog> pestLogs,
+    List<PlantingBed> beds = const [],
+    List<ActivityLogEntry> activityLogs = const [],
   }) {
     final financeSummary = ReportService.summarize(transactions);
     final totalPlotsHa = plots.fold<double>(0, (sum, p) => sum + p.areaHa);
@@ -399,6 +467,8 @@ class ExportService {
           ['Total Stok Bibit', totalSeedQty],
           ['Total Nilai Bibit (Rp)', totalSeedVal],
           ['Jumlah Catatan Hama/AI', pestLogs.length],
+          ['Jumlah Bedengan Uji Coba', beds.length],
+          ['Jumlah Riwayat Aktivitas', activityLogs.length],
         ],
       ),
       (
@@ -464,6 +534,52 @@ class ExportService {
               c.status,
             ];
           }),
+        ],
+      ),
+      (
+        name: 'Bedengan',
+        rows: [
+          [
+            'Periode',
+            'Bedengan',
+            'Jml Pokok',
+            'Bibit',
+            'Perlakuan Pupuk',
+            'Detail Pupuk',
+            'Biaya Perlakuan (Rp)',
+            'Panen (kg)',
+            'kg/Pokok',
+            'Biaya/kg (Rp)',
+            'Laba Bersih (Rp)',
+            'Kualitas',
+          ],
+          ...beds.map((b) => [
+                cycleMap[b.cycleId]?.name ?? '-',
+                b.bedName,
+                b.plantCount,
+                b.seedVariety,
+                b.fertilizerType,
+                b.fertilizerDetail,
+                b.treatmentCostIdr,
+                b.harvestKg,
+                b.isHarvested ? double.parse(b.kgPerPlant.toStringAsFixed(2)) : 0,
+                b.isHarvested ? b.costPerKg.round() : 0,
+                b.isHarvested ? b.netProfitIdr.round() : 0,
+                b.qualityNote,
+              ]),
+        ],
+      ),
+      (
+        name: 'Riwayat_Aktivitas',
+        rows: [
+          ['Waktu', 'Kategori', 'Aksi', 'Aktivitas', 'Keterangan'],
+          ...activityLogs.map((a) => [
+                _dateTimeFmt.format(a.timestamp),
+                a.category,
+                a.action,
+                a.title,
+                a.detail,
+              ]),
         ],
       ),
     ];
