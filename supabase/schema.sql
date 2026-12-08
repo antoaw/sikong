@@ -144,3 +144,36 @@ create table if not exists group_members (
   deleted_at text,
   sync_status text default 'synced'
 );
+
+create table if not exists beds (
+  id text primary key,
+  cycle_id text not null,
+  bed_name text not null,
+  plant_count integer not null,
+  seed_variety text default 'Lokal',
+  fertilizer_type text default 'Pupuk Kompos / Kandang',
+  fertilizer_detail text,
+  treatment_cost_idr double precision default 0,
+  planted_date text not null,
+  harvested_plants integer default 0,
+  harvest_kg double precision default 0,
+  harvest_price_per_kg double precision default 1800,
+  quality_note text,
+  photo_path text,
+  note text,
+  updated_at text not null,
+  deleted_at text,
+  sync_status text default 'synced'
+);
+
+create table if not exists activity_logs (
+  id text primary key,
+  timestamp text not null,
+  category text default 'sistem',
+  action text default 'catatan',
+  title text not null,
+  detail text,
+  updated_at text not null,
+  deleted_at text,
+  sync_status text default 'synced'
+);
