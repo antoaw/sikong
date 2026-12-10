@@ -92,6 +92,26 @@ class AppState extends ChangeNotifier {
   List<PestLog> pestLogsForCycle(String cycleId) =>
       pestLogs.where((l) => l.cycleId == cycleId).toList();
 
+  int get totalDocumentationPhotos {
+    var count = 0;
+    if (farmer?.photoPath != null && farmer!.photoPath!.trim().isNotEmpty) {
+      count += 1;
+    }
+    for (final b in beds) {
+      count += b.allPhotos.length;
+    }
+    for (final tx in transactions) {
+      count += tx.photos.length;
+    }
+    for (final it in inventoryItems) {
+      count += it.allPhotos.length;
+    }
+    for (final p in pestLogs) {
+      count += p.allPhotos.length;
+    }
+    return count;
+  }
+
   Future<void> initialize() async {
     isLoading = true;
     notifyListeners();
@@ -368,6 +388,42 @@ class AppState extends ChangeNotifier {
     await refreshAll();
   }
 
+  Future<void> updateCycleDetails({
+    required PlantingCycle existing,
+    required double areaHa,
+    required String name,
+    required String variety,
+    required int spacingRowCm,
+    required int spacingColCm,
+    required DateTime plantingDate,
+    required String targetUsage,
+    bool regenerateSchedule = false,
+  }) async {
+    final updated = existing.copyWith(
+      name: name.trim(),
+      variety: variety.trim(),
+      spacingRowCm: spacingRowCm,
+      spacingColCm: spacingColCm,
+      plantingDate:
+          DateTime(plantingDate.year, plantingDate.month, plantingDate.day),
+      targetUsage: targetUsage.trim(),
+    );
+    await _db.updateCycle(updated);
+    if (regenerateSchedule) {
+      await _db.regenerateScheduleForCycle(cycle: updated, areaHa: areaHa);
+    }
+    await _recordActivity(
+      category: 'kebun',
+      action: 'ubah',
+      title: 'Edit siklus tanam: ${updated.name}',
+      detail: 'Varietas ${updated.variety} • ${updated.spacingRowCm}x${updated.spacingColCm} cm',
+    );
+    await refreshAll();
+    if (regenerateSchedule) {
+      await _syncNotifications();
+    }
+  }
+
   Future<void> regenerateSchedule(PlantingCycle cycle) async {
     final plot = plotForCycle(cycle);
     await _db.regenerateScheduleForCycle(
@@ -415,9 +471,14 @@ class AppState extends ChangeNotifier {
     double harvestPricePerKg = 1800,
     String qualityNote = '',
     String? photoPath,
+    List<PhotoAttachment>? photos,
     String note = '',
   }) async {
     final nowIso = DateTime.now().toUtc().toIso8601String();
+    final resolvedPhotos = photos ??
+        (photoPath != null && photoPath.isNotEmpty
+            ? [PhotoAttachment(path: photoPath, takenAt: plantedDate)]
+            : const <PhotoAttachment>[]);
     final bed = PlantingBed(
       id: existingId ?? _uuid.v4(),
       cycleId: cycleId,
@@ -433,7 +494,8 @@ class AppState extends ChangeNotifier {
       harvestKg: harvestKg,
       harvestPricePerKg: harvestPricePerKg <= 0 ? 1800 : harvestPricePerKg,
       qualityNote: qualityNote.trim(),
-      photoPath: photoPath,
+      photoPath: resolvedPhotos.isNotEmpty ? resolvedPhotos.first.path : null,
+      photos: resolvedPhotos,
       note: note.trim(),
       updatedAt: nowIso,
     );
@@ -441,6 +503,8 @@ class AppState extends ChangeNotifier {
     final harvestDesc = bed.isHarvested
         ? ' • Panen ${bed.harvestKg.toStringAsFixed(0)} kg (${bed.kgPerPlant.toStringAsFixed(2)} kg/pokok)'
         : '';
+    final photoDesc =
+        resolvedPhotos.isNotEmpty ? ' • ${resolvedPhotos.length} foto' : '';
     await _recordActivity(
       category: 'bedengan',
       action: existingId == null ? 'tambah' : 'ubah',
@@ -448,7 +512,7 @@ class AppState extends ChangeNotifier {
           ? 'Tambah ${bed.bedName} (${bed.plantCount} pokok)'
           : 'Update ${bed.bedName}',
       detail:
-          'Bibit: ${bed.seedVariety} • ${bed.fertilizerType} • Biaya ${ReportService.formatRupiah(bed.treatmentCostIdr)}$harvestDesc',
+          'Bibit: ${bed.seedVariety} • ${bed.fertilizerType} • Biaya ${ReportService.formatRupiah(bed.treatmentCostIdr)}$harvestDesc$photoDesc',
     );
     await refreshAll();
   }
@@ -565,6 +629,7 @@ class AppState extends ChangeNotifier {
     String salesChannel = '',
     required DateTime txDate,
     String note = '',
+    List<PhotoAttachment> photos = const [],
   }) async {
     final nowIso = DateTime.now().toUtc().toIso8601String();
     final tx = FarmTransaction(
@@ -577,18 +642,20 @@ class AppState extends ChangeNotifier {
       salesChannel: salesChannel,
       txDate: txDate,
       note: note.trim(),
+      photos: photos,
       updatedAt: nowIso,
     );
     await _db.upsertTransaction(tx);
     final label = tx.isIncome
         ? (salesChannel.isNotEmpty ? salesChannel : 'Panen')
         : category;
+    final photoDesc = photos.isNotEmpty ? ' • ${photos.length} foto' : '';
     await _recordActivity(
       category: 'keuangan',
       action: existingId == null ? 'tambah' : 'ubah',
       title: '${tx.isIncome ? 'Catat pemasukan' : 'Catat biaya'}: $label',
       detail:
-          '${ReportService.formatRupiah(amountIdr)}${weightKg > 0 ? ' • ${weightKg.toStringAsFixed(0)} kg' : ''}',
+          '${ReportService.formatRupiah(amountIdr)}${weightKg > 0 ? ' • ${weightKg.toStringAsFixed(0)} kg' : ''}$photoDesc',
     );
     await refreshAll();
   }
@@ -617,11 +684,16 @@ class AppState extends ChangeNotifier {
     required String suspectedPest,
     required int matchScore,
     String? photoPath,
+    List<PhotoAttachment>? photos,
     required String aiLabel,
     String actionTaken = '',
     String note = '',
   }) async {
     final now = DateTime.now();
+    final resolvedPhotos = photos ??
+        (photoPath != null && photoPath.isNotEmpty
+            ? [PhotoAttachment(path: photoPath, takenAt: now)]
+            : const <PhotoAttachment>[]);
     final log = PestLog(
       id: _uuid.v4(),
       cycleId: cycleId,
@@ -629,7 +701,8 @@ class AppState extends ChangeNotifier {
       symptomIds: symptomIds,
       suspectedPest: suspectedPest,
       matchScore: matchScore,
-      photoPath: photoPath,
+      photoPath: resolvedPhotos.isNotEmpty ? resolvedPhotos.first.path : null,
+      photos: resolvedPhotos,
       aiLabel: aiLabel,
       actionTaken: actionTaken.trim(),
       note: note.trim(),
@@ -641,7 +714,7 @@ class AppState extends ChangeNotifier {
       action: 'tambah',
       title: 'Catat hama/penyakit: $suspectedPest',
       detail:
-          'Label AI: $aiLabel${photoPath != null ? ' • Dengan foto' : ''}',
+          'Label AI: $aiLabel${resolvedPhotos.isNotEmpty ? ' • ${resolvedPhotos.length} foto' : ''}',
     );
     await refreshAll();
   }
@@ -666,8 +739,13 @@ class AppState extends ChangeNotifier {
     required String condition,
     required String note,
     String? photoPath,
+    List<PhotoAttachment>? photos,
   }) async {
     final nowIso = DateTime.now().toUtc().toIso8601String();
+    final resolvedPhotos = photos ??
+        (photoPath != null && photoPath.isNotEmpty
+            ? [PhotoAttachment(path: photoPath, takenAt: DateTime.now())]
+            : const <PhotoAttachment>[]);
     final item = InventoryItem(
       id: existingId ?? _uuid.v4(),
       name: name.trim(),
@@ -675,16 +753,19 @@ class AppState extends ChangeNotifier {
       quantity: quantity,
       condition: condition,
       note: note.trim(),
-      photoPath: photoPath,
+      photoPath: resolvedPhotos.isNotEmpty ? resolvedPhotos.first.path : null,
+      photos: resolvedPhotos,
       updatedAt: nowIso,
     );
     await _db.upsertInventoryItem(item);
+    final photoDesc =
+        resolvedPhotos.isNotEmpty ? ' • ${resolvedPhotos.length} foto' : '';
     await _recordActivity(
       category: 'inventaris',
       action: existingId == null ? 'tambah' : 'ubah',
       title: '${existingId == null ? 'Tambah' : 'Edit'} inventaris: ${item.name}',
       detail:
-          '${item.quantity} unit x ${ReportService.formatRupiah(item.priceIdr)} • $condition',
+          '${item.quantity} unit x ${ReportService.formatRupiah(item.priceIdr)} • $condition$photoDesc',
     );
     await refreshAll();
   }
