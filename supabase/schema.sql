@@ -71,6 +71,7 @@ create table if not exists transactions (
   sales_channel text,
   tx_date text not null,
   note text,
+  photos_json text,
   updated_at text not null,
   deleted_at text,
   sync_status text default 'synced'
@@ -84,6 +85,7 @@ create table if not exists pest_logs (
   suspected_pest text,
   match_score integer default 0,
   photo_path text,
+  photos_json text,
   ai_label text,
   action_taken text,
   note text,
@@ -100,6 +102,7 @@ create table if not exists inventory_items (
   condition text default 'Baik',
   note text,
   photo_path text,
+  photos_json text,
   updated_at text not null,
   deleted_at text,
   sync_status text default 'synced'
@@ -160,6 +163,7 @@ create table if not exists beds (
   harvest_price_per_kg double precision default 1800,
   quality_note text,
   photo_path text,
+  photos_json text,
   note text,
   updated_at text not null,
   deleted_at text,
