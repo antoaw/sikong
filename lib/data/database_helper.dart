@@ -10,7 +10,7 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._();
 
   static const _dbName = 'sikong_v1.db';
-  static const _dbVersion = 4;
+  static const _dbVersion = 5;
   static const _uuid = Uuid();
 
   static const syncableTables = [
@@ -125,6 +125,7 @@ class DatabaseHelper {
         sales_channel TEXT,
         tx_date TEXT NOT NULL,
         note TEXT,
+        photos_json TEXT,
         updated_at TEXT NOT NULL,
         deleted_at TEXT,
         sync_status TEXT DEFAULT 'pending'
@@ -140,6 +141,7 @@ class DatabaseHelper {
         suspected_pest TEXT,
         match_score INTEGER DEFAULT 0,
         photo_path TEXT,
+        photos_json TEXT,
         ai_label TEXT,
         action_taken TEXT,
         note TEXT,
@@ -165,6 +167,7 @@ class DatabaseHelper {
         condition TEXT DEFAULT 'Baik',
         note TEXT,
         photo_path TEXT,
+        photos_json TEXT,
         updated_at TEXT NOT NULL,
         deleted_at TEXT,
         sync_status TEXT DEFAULT 'pending'
@@ -244,6 +247,7 @@ class DatabaseHelper {
         harvest_price_per_kg REAL DEFAULT 1800,
         quality_note TEXT,
         photo_path TEXT,
+        photos_json TEXT,
         note TEXT,
         updated_at TEXT NOT NULL,
         deleted_at TEXT,
@@ -300,6 +304,25 @@ class DatabaseHelper {
     }
     if (oldVersion < 4) {
       await _createV4Tables(db);
+    }
+    if (oldVersion < 5) {
+      await _migrateToV5(db);
+    }
+  }
+
+  Future<void> _migrateToV5(Database db) async {
+    const tablesNeedingPhotos = [
+      'transactions',
+      'pest_logs',
+      'inventory_items',
+      'beds',
+    ];
+    for (final table in tablesNeedingPhotos) {
+      final cols = await db.rawQuery('PRAGMA table_info($table)');
+      final colNames = cols.map((c) => c['name'] as String).toSet();
+      if (!colNames.contains('photos_json')) {
+        await db.execute('ALTER TABLE $table ADD COLUMN photos_json TEXT');
+      }
     }
   }
 
