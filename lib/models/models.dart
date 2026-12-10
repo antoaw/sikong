@@ -1,5 +1,96 @@
 import 'dart:convert';
 
+class PhotoAttachment {
+  final String path;
+  final String caption;
+  final DateTime takenAt;
+
+  const PhotoAttachment({
+    required this.path,
+    this.caption = '',
+    required this.takenAt,
+  });
+
+  PhotoAttachment copyWith({
+    String? path,
+    String? caption,
+    DateTime? takenAt,
+  }) {
+    return PhotoAttachment(
+      path: path ?? this.path,
+      caption: caption ?? this.caption,
+      takenAt: takenAt ?? this.takenAt,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'path': path,
+        'caption': caption,
+        'taken_at': takenAt.toIso8601String(),
+      };
+
+  factory PhotoAttachment.fromMap(Map<String, dynamic> map) {
+    final rawDate = map['taken_at'] as String?;
+    return PhotoAttachment(
+      path: (map['path'] as String?) ?? '',
+      caption: (map['caption'] as String?) ?? '',
+      takenAt: rawDate != null && rawDate.isNotEmpty
+          ? (DateTime.tryParse(rawDate) ?? DateTime.now())
+          : DateTime.now(),
+    );
+  }
+
+  static List<PhotoAttachment> decodeList(
+    String? rawJson, {
+    String? fallbackPath,
+    DateTime? fallbackDate,
+  }) {
+    if (rawJson != null && rawJson.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawJson);
+        if (decoded is List) {
+          final items = <PhotoAttachment>[];
+          for (final entry in decoded) {
+            if (entry is Map<String, dynamic>) {
+              final att = PhotoAttachment.fromMap(entry);
+              if (att.path.trim().isNotEmpty) items.add(att);
+            } else if (entry is Map) {
+              final att = PhotoAttachment.fromMap(
+                Map<String, dynamic>.from(entry),
+              );
+              if (att.path.trim().isNotEmpty) items.add(att);
+            } else if (entry is String && entry.trim().isNotEmpty) {
+              items.add(
+                PhotoAttachment(
+                  path: entry,
+                  takenAt: fallbackDate ?? DateTime.now(),
+                ),
+              );
+            }
+          }
+          if (items.isNotEmpty) return items;
+        }
+      } catch (_) {
+        // Fallback ke photo_path lama jika JSON rusak
+      }
+    }
+    if (fallbackPath != null && fallbackPath.trim().isNotEmpty) {
+      return [
+        PhotoAttachment(
+          path: fallbackPath.trim(),
+          takenAt: fallbackDate ?? DateTime.now(),
+        ),
+      ];
+    }
+    return const [];
+  }
+
+  static String? encodeList(List<PhotoAttachment> photos) {
+    if (photos.isEmpty) return null;
+    return jsonEncode(photos.map((e) => e.toMap()).toList());
+  }
+}
+
 class FarmerProfile {
   final String id;
   final String name;
@@ -369,6 +460,7 @@ class FarmTransaction {
   final String salesChannel;
   final DateTime txDate;
   final String note;
+  final List<PhotoAttachment> photos;
   final String updatedAt;
   final String? deletedAt;
   final String syncStatus;
@@ -383,6 +475,7 @@ class FarmTransaction {
     this.salesChannel = '',
     required this.txDate,
     this.note = '',
+    this.photos = const [],
     required this.updatedAt,
     this.deletedAt,
     this.syncStatus = 'pending',
@@ -398,6 +491,7 @@ class FarmTransaction {
     String? salesChannel,
     DateTime? txDate,
     String? note,
+    List<PhotoAttachment>? photos,
     String? updatedAt,
     String? deletedAt,
     String? syncStatus,
@@ -412,6 +506,7 @@ class FarmTransaction {
       salesChannel: salesChannel ?? this.salesChannel,
       txDate: txDate ?? this.txDate,
       note: note ?? this.note,
+      photos: photos ?? this.photos,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt ?? this.deletedAt,
       syncStatus: syncStatus ?? this.syncStatus,
@@ -428,25 +523,33 @@ class FarmTransaction {
         'sales_channel': salesChannel,
         'tx_date': txDate.toIso8601String(),
         'note': note,
+        'photos_json': PhotoAttachment.encodeList(photos),
         'updated_at': updatedAt,
         'deleted_at': deletedAt,
         'sync_status': syncStatus,
       };
 
-  factory FarmTransaction.fromMap(Map<String, dynamic> map) => FarmTransaction(
-        id: map['id'] as String,
-        cycleId: map['cycle_id'] as String,
-        type: map['type'] as String,
-        category: map['category'] as String,
-        amountIdr: (map['amount_idr'] as num).toDouble(),
-        weightKg: (map['weight_kg'] as num?)?.toDouble() ?? 0,
-        salesChannel: (map['sales_channel'] as String?) ?? '',
-        txDate: DateTime.parse(map['tx_date'] as String),
-        note: (map['note'] as String?) ?? '',
-        updatedAt: map['updated_at'] as String,
-        deletedAt: map['deleted_at'] as String?,
-        syncStatus: (map['sync_status'] as String?) ?? 'pending',
-      );
+  factory FarmTransaction.fromMap(Map<String, dynamic> map) {
+    final parsedDate = DateTime.parse(map['tx_date'] as String);
+    return FarmTransaction(
+      id: map['id'] as String,
+      cycleId: map['cycle_id'] as String,
+      type: map['type'] as String,
+      category: map['category'] as String,
+      amountIdr: (map['amount_idr'] as num).toDouble(),
+      weightKg: (map['weight_kg'] as num?)?.toDouble() ?? 0,
+      salesChannel: (map['sales_channel'] as String?) ?? '',
+      txDate: parsedDate,
+      note: (map['note'] as String?) ?? '',
+      photos: PhotoAttachment.decodeList(
+        map['photos_json'] as String?,
+        fallbackDate: parsedDate,
+      ),
+      updatedAt: map['updated_at'] as String,
+      deletedAt: map['deleted_at'] as String?,
+      syncStatus: (map['sync_status'] as String?) ?? 'pending',
+    );
+  }
 }
 
 class PestLog {
@@ -457,6 +560,7 @@ class PestLog {
   final String suspectedPest;
   final int matchScore;
   final String? photoPath;
+  final List<PhotoAttachment> photos;
   final String aiLabel;
   final String actionTaken;
   final String note;
@@ -472,6 +576,7 @@ class PestLog {
     required this.suspectedPest,
     required this.matchScore,
     this.photoPath,
+    this.photos = const [],
     this.aiLabel = '',
     this.actionTaken = '',
     this.note = '',
@@ -480,21 +585,34 @@ class PestLog {
     this.syncStatus = 'pending',
   });
 
-  Map<String, dynamic> toMap() => {
-        'id': id,
-        'cycle_id': cycleId,
-        'observed_at': observedAt.toIso8601String(),
-        'symptom_ids': jsonEncode(symptomIds),
-        'suspected_pest': suspectedPest,
-        'match_score': matchScore,
-        'photo_path': photoPath,
-        'ai_label': aiLabel,
-        'action_taken': actionTaken,
-        'note': note,
-        'updated_at': updatedAt,
-        'deleted_at': deletedAt,
-        'sync_status': syncStatus,
-      };
+  List<PhotoAttachment> get allPhotos {
+    if (photos.isNotEmpty) return photos;
+    final p = photoPath;
+    if (p != null && p.trim().isNotEmpty) {
+      return [PhotoAttachment(path: p, takenAt: observedAt)];
+    }
+    return const [];
+  }
+
+  Map<String, dynamic> toMap() {
+    final resolved = allPhotos;
+    return {
+      'id': id,
+      'cycle_id': cycleId,
+      'observed_at': observedAt.toIso8601String(),
+      'symptom_ids': jsonEncode(symptomIds),
+      'suspected_pest': suspectedPest,
+      'match_score': matchScore,
+      'photo_path': resolved.isNotEmpty ? resolved.first.path : null,
+      'photos_json': PhotoAttachment.encodeList(resolved),
+      'ai_label': aiLabel,
+      'action_taken': actionTaken,
+      'note': note,
+      'updated_at': updatedAt,
+      'deleted_at': deletedAt,
+      'sync_status': syncStatus,
+    };
+  }
 
   factory PestLog.fromMap(Map<String, dynamic> map) {
     List<String> symptoms = [];
@@ -506,14 +624,23 @@ class PestLog {
         symptoms = [];
       }
     }
+    final observed = DateTime.parse(map['observed_at'] as String);
+    final parsedPhotos = PhotoAttachment.decodeList(
+      map['photos_json'] as String?,
+      fallbackPath: map['photo_path'] as String?,
+      fallbackDate: observed,
+    );
     return PestLog(
       id: map['id'] as String,
       cycleId: map['cycle_id'] as String,
-      observedAt: DateTime.parse(map['observed_at'] as String),
+      observedAt: observed,
       symptomIds: symptoms,
       suspectedPest: (map['suspected_pest'] as String?) ?? 'Belum pasti',
       matchScore: (map['match_score'] as num?)?.toInt() ?? 0,
-      photoPath: map['photo_path'] as String?,
+      photoPath: parsedPhotos.isNotEmpty
+          ? parsedPhotos.first.path
+          : map['photo_path'] as String?,
+      photos: parsedPhotos,
       aiLabel: (map['ai_label'] as String?) ?? '',
       actionTaken: (map['action_taken'] as String?) ?? '',
       note: (map['note'] as String?) ?? '',
@@ -532,6 +659,7 @@ class InventoryItem {
   final String condition;
   final String note;
   final String? photoPath;
+  final List<PhotoAttachment> photos;
   final String updatedAt;
   final String? deletedAt;
   final String syncStatus;
@@ -544,12 +672,27 @@ class InventoryItem {
     this.condition = 'Baik',
     this.note = '',
     this.photoPath,
+    this.photos = const [],
     required this.updatedAt,
     this.deletedAt,
     this.syncStatus = 'pending',
   });
 
   double get totalPriceIdr => priceIdr * quantity;
+
+  List<PhotoAttachment> get allPhotos {
+    if (photos.isNotEmpty) return photos;
+    final p = photoPath;
+    if (p != null && p.trim().isNotEmpty) {
+      return [
+        PhotoAttachment(
+          path: p,
+          takenAt: DateTime.tryParse(updatedAt) ?? DateTime.now(),
+        ),
+      ];
+    }
+    return const [];
+  }
 
   InventoryItem copyWith({
     String? name,
@@ -559,10 +702,12 @@ class InventoryItem {
     String? note,
     String? photoPath,
     bool clearPhotoPath = false,
+    List<PhotoAttachment>? photos,
     String? updatedAt,
     String? deletedAt,
     String? syncStatus,
   }) {
+    final nextPhotos = clearPhotoPath ? const <PhotoAttachment>[] : (photos ?? this.photos);
     return InventoryItem(
       id: id,
       name: name ?? this.name,
@@ -570,38 +715,56 @@ class InventoryItem {
       quantity: quantity ?? this.quantity,
       condition: condition ?? this.condition,
       note: note ?? this.note,
-      photoPath: clearPhotoPath ? null : (photoPath ?? this.photoPath),
+      photoPath: clearPhotoPath
+          ? null
+          : (photoPath ?? (nextPhotos.isNotEmpty ? nextPhotos.first.path : this.photoPath)),
+      photos: nextPhotos,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt ?? this.deletedAt,
       syncStatus: syncStatus ?? this.syncStatus,
     );
   }
 
-  Map<String, dynamic> toMap() => {
-        'id': id,
-        'name': name,
-        'price_idr': priceIdr,
-        'quantity': quantity,
-        'condition': condition,
-        'note': note,
-        'photo_path': photoPath,
-        'updated_at': updatedAt,
-        'deleted_at': deletedAt,
-        'sync_status': syncStatus,
-      };
+  Map<String, dynamic> toMap() {
+    final resolved = allPhotos;
+    return {
+      'id': id,
+      'name': name,
+      'price_idr': priceIdr,
+      'quantity': quantity,
+      'condition': condition,
+      'note': note,
+      'photo_path': resolved.isNotEmpty ? resolved.first.path : null,
+      'photos_json': PhotoAttachment.encodeList(resolved),
+      'updated_at': updatedAt,
+      'deleted_at': deletedAt,
+      'sync_status': syncStatus,
+    };
+  }
 
-  factory InventoryItem.fromMap(Map<String, dynamic> map) => InventoryItem(
-        id: map['id'] as String,
-        name: map['name'] as String,
-        priceIdr: (map['price_idr'] as num).toDouble(),
-        quantity: (map['quantity'] as num).toInt(),
-        condition: (map['condition'] as String?) ?? 'Baik',
-        note: (map['note'] as String?) ?? '',
-        photoPath: map['photo_path'] as String?,
-        updatedAt: map['updated_at'] as String,
-        deletedAt: map['deleted_at'] as String?,
-        syncStatus: (map['sync_status'] as String?) ?? 'pending',
-      );
+  factory InventoryItem.fromMap(Map<String, dynamic> map) {
+    final updatedStr = map['updated_at'] as String;
+    final parsedPhotos = PhotoAttachment.decodeList(
+      map['photos_json'] as String?,
+      fallbackPath: map['photo_path'] as String?,
+      fallbackDate: DateTime.tryParse(updatedStr) ?? DateTime.now(),
+    );
+    return InventoryItem(
+      id: map['id'] as String,
+      name: map['name'] as String,
+      priceIdr: (map['price_idr'] as num).toDouble(),
+      quantity: (map['quantity'] as num).toInt(),
+      condition: (map['condition'] as String?) ?? 'Baik',
+      note: (map['note'] as String?) ?? '',
+      photoPath: parsedPhotos.isNotEmpty
+          ? parsedPhotos.first.path
+          : map['photo_path'] as String?,
+      photos: parsedPhotos,
+      updatedAt: updatedStr,
+      deletedAt: map['deleted_at'] as String?,
+      syncStatus: (map['sync_status'] as String?) ?? 'pending',
+    );
+  }
 }
 
 class SeedStock {
@@ -862,6 +1025,7 @@ class PlantingBed {
   final double harvestPricePerKg;
   final String qualityNote;
   final String? photoPath;
+  final List<PhotoAttachment> photos;
   final String note;
   final String updatedAt;
   final String? deletedAt;
@@ -882,11 +1046,21 @@ class PlantingBed {
     this.harvestPricePerKg = 1800,
     this.qualityNote = '',
     this.photoPath,
+    this.photos = const [],
     this.note = '',
     required this.updatedAt,
     this.deletedAt,
     this.syncStatus = 'pending',
   });
+
+  List<PhotoAttachment> get allPhotos {
+    if (photos.isNotEmpty) return photos;
+    final p = photoPath;
+    if (p != null && p.trim().isNotEmpty) {
+      return [PhotoAttachment(path: p, takenAt: plantedDate)];
+    }
+    return const [];
+  }
 
   bool get isHarvested => harvestKg > 0;
 
@@ -926,11 +1100,15 @@ class PlantingBed {
     String? qualityNote,
     String? photoPath,
     bool clearPhotoPath = false,
+    List<PhotoAttachment>? photos,
     String? note,
     String? updatedAt,
     String? deletedAt,
     String? syncStatus,
   }) {
+    final nextPhotos = clearPhotoPath
+        ? const <PhotoAttachment>[]
+        : (photos ?? this.photos);
     return PlantingBed(
       id: id,
       cycleId: cycleId,
@@ -945,7 +1123,10 @@ class PlantingBed {
       harvestKg: harvestKg ?? this.harvestKg,
       harvestPricePerKg: harvestPricePerKg ?? this.harvestPricePerKg,
       qualityNote: qualityNote ?? this.qualityNote,
-      photoPath: clearPhotoPath ? null : (photoPath ?? this.photoPath),
+      photoPath: clearPhotoPath
+          ? null
+          : (photoPath ?? (nextPhotos.isNotEmpty ? nextPhotos.first.path : this.photoPath)),
+      photos: nextPhotos,
       note: note ?? this.note,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt ?? this.deletedAt,
@@ -953,50 +1134,65 @@ class PlantingBed {
     );
   }
 
-  Map<String, dynamic> toMap() => {
-        'id': id,
-        'cycle_id': cycleId,
-        'bed_name': bedName,
-        'plant_count': plantCount,
-        'seed_variety': seedVariety,
-        'fertilizer_type': fertilizerType,
-        'fertilizer_detail': fertilizerDetail,
-        'treatment_cost_idr': treatmentCostIdr,
-        'planted_date': plantedDate.toIso8601String(),
-        'harvested_plants': harvestedPlants,
-        'harvest_kg': harvestKg,
-        'harvest_price_per_kg': harvestPricePerKg,
-        'quality_note': qualityNote,
-        'photo_path': photoPath,
-        'note': note,
-        'updated_at': updatedAt,
-        'deleted_at': deletedAt,
-        'sync_status': syncStatus,
-      };
+  Map<String, dynamic> toMap() {
+    final resolved = allPhotos;
+    return {
+      'id': id,
+      'cycle_id': cycleId,
+      'bed_name': bedName,
+      'plant_count': plantCount,
+      'seed_variety': seedVariety,
+      'fertilizer_type': fertilizerType,
+      'fertilizer_detail': fertilizerDetail,
+      'treatment_cost_idr': treatmentCostIdr,
+      'planted_date': plantedDate.toIso8601String(),
+      'harvested_plants': harvestedPlants,
+      'harvest_kg': harvestKg,
+      'harvest_price_per_kg': harvestPricePerKg,
+      'quality_note': qualityNote,
+      'photo_path': resolved.isNotEmpty ? resolved.first.path : null,
+      'photos_json': PhotoAttachment.encodeList(resolved),
+      'note': note,
+      'updated_at': updatedAt,
+      'deleted_at': deletedAt,
+      'sync_status': syncStatus,
+    };
+  }
 
-  factory PlantingBed.fromMap(Map<String, dynamic> map) => PlantingBed(
-        id: map['id'] as String,
-        cycleId: map['cycle_id'] as String,
-        bedName: map['bed_name'] as String,
-        plantCount: (map['plant_count'] as num).toInt(),
-        seedVariety: (map['seed_variety'] as String?) ?? 'Lokal',
-        fertilizerType:
-            (map['fertilizer_type'] as String?) ?? 'Pupuk Kompos / Kandang',
-        fertilizerDetail: (map['fertilizer_detail'] as String?) ?? '',
-        treatmentCostIdr:
-            (map['treatment_cost_idr'] as num?)?.toDouble() ?? 0,
-        plantedDate: DateTime.parse(map['planted_date'] as String),
-        harvestedPlants: (map['harvested_plants'] as num?)?.toInt() ?? 0,
-        harvestKg: (map['harvest_kg'] as num?)?.toDouble() ?? 0,
-        harvestPricePerKg:
-            (map['harvest_price_per_kg'] as num?)?.toDouble() ?? 1800,
-        qualityNote: (map['quality_note'] as String?) ?? '',
-        photoPath: map['photo_path'] as String?,
-        note: (map['note'] as String?) ?? '',
-        updatedAt: map['updated_at'] as String,
-        deletedAt: map['deleted_at'] as String?,
-        syncStatus: (map['sync_status'] as String?) ?? 'pending',
-      );
+  factory PlantingBed.fromMap(Map<String, dynamic> map) {
+    final planted = DateTime.parse(map['planted_date'] as String);
+    final parsedPhotos = PhotoAttachment.decodeList(
+      map['photos_json'] as String?,
+      fallbackPath: map['photo_path'] as String?,
+      fallbackDate: planted,
+    );
+    return PlantingBed(
+      id: map['id'] as String,
+      cycleId: map['cycle_id'] as String,
+      bedName: map['bed_name'] as String,
+      plantCount: (map['plant_count'] as num).toInt(),
+      seedVariety: (map['seed_variety'] as String?) ?? 'Lokal',
+      fertilizerType:
+          (map['fertilizer_type'] as String?) ?? 'Pupuk Kompos / Kandang',
+      fertilizerDetail: (map['fertilizer_detail'] as String?) ?? '',
+      treatmentCostIdr:
+          (map['treatment_cost_idr'] as num?)?.toDouble() ?? 0,
+      plantedDate: planted,
+      harvestedPlants: (map['harvested_plants'] as num?)?.toInt() ?? 0,
+      harvestKg: (map['harvest_kg'] as num?)?.toDouble() ?? 0,
+      harvestPricePerKg:
+          (map['harvest_price_per_kg'] as num?)?.toDouble() ?? 1800,
+      qualityNote: (map['quality_note'] as String?) ?? '',
+      photoPath: parsedPhotos.isNotEmpty
+          ? parsedPhotos.first.path
+          : map['photo_path'] as String?,
+      photos: parsedPhotos,
+      note: (map['note'] as String?) ?? '',
+      updatedAt: map['updated_at'] as String,
+      deletedAt: map['deleted_at'] as String?,
+      syncStatus: (map['sync_status'] as String?) ?? 'pending',
+    );
+  }
 }
 
 class ActivityLogEntry {
