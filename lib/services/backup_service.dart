@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../models/models.dart';
 
 class BackupService {
   BackupService._();
@@ -154,6 +155,7 @@ class BackupService {
     required String sourcePath,
     required String subfolder,
     required String prefix,
+    int? uniqueIndex,
   }) async {
     if (kIsWeb) return sourcePath;
     final appDir = await getApplicationDocumentsDirectory();
@@ -161,13 +163,48 @@ class BackupService {
     if (!await photosDir.exists()) {
       await photosDir.create(recursive: true);
     }
+    // Jika foto sudah tersimpan permanen di folder aplikasi, tidak perlu salin ulang.
+    final normalizedSource = p.normalize(sourcePath);
+    final normalizedTargetDir = p.normalize(photosDir.path);
+    if (normalizedSource.startsWith(normalizedTargetDir) &&
+        File(sourcePath).existsSync()) {
+      return sourcePath;
+    }
+    if (!File(sourcePath).existsSync()) {
+      return sourcePath;
+    }
     final ext = p.extension(sourcePath).isEmpty ? '.jpg' : p.extension(sourcePath);
     final safePrefix =
         prefix.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_').toLowerCase();
     final timestamp = DateTime.now().millisecondsSinceEpoch;
-    final destPath = p.join(photosDir.path, '${safePrefix}_$timestamp$ext');
+    final suffix = uniqueIndex != null ? '_$uniqueIndex' : '';
+    final destPath =
+        p.join(photosDir.path, '${safePrefix}_$timestamp$suffix$ext');
     await File(sourcePath).copy(destPath);
     return destPath;
+  }
+
+  /// Menyimpan daftar banyak foto sekaligus ke folder permanen lokal.
+  static Future<List<PhotoAttachment>> persistPhotoAttachments({
+    required List<PhotoAttachment> photos,
+    required String subfolder,
+    required String prefix,
+  }) async {
+    final result = <PhotoAttachment>[];
+    for (var i = 0; i < photos.length; i++) {
+      final item = photos[i];
+      if (item.path.trim().isEmpty) continue;
+      final savedPath = await savePhotoPermanently(
+        sourcePath: item.path,
+        subfolder: subfolder,
+        prefix: prefix,
+        uniqueIndex: i,
+      );
+      if (savedPath != null && savedPath.isNotEmpty) {
+        result.add(item.copyWith(path: savedPath));
+      }
+    }
+    return result;
   }
 
   static Future<String?> savePestPhotoPermanently({
