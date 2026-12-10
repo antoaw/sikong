@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:sikong/models/models.dart';
 import 'package:sikong/services/bed_analysis_service.dart';
 import 'package:sikong/services/business_calculator_service.dart';
@@ -290,6 +292,170 @@ void main() {
       expect(bed2.netProfitIdr, 468000);
       expect(report.byVariety.length, 2);
       expect(report.byFertilizer.length, 2);
+    });
+  });
+
+  group('Multi-Photo Attachments & PDF Visual Documentation (v1.4)', () {
+    test('PhotoAttachment mendukung banyak foto, keterangan, dan kompatibel data lama', () {
+      final now = DateTime(2026, 12, 11, 8, 30);
+      final list = [
+        PhotoAttachment(path: '/tmp/a.jpg', caption: 'Baru tanam', takenAt: now),
+        PhotoAttachment(path: '/tmp/b.jpg', caption: 'Umur 3 bln', takenAt: now),
+      ];
+      final encoded = PhotoAttachment.encodeList(list);
+      final decoded = PhotoAttachment.decodeList(encoded);
+      expect(decoded.length, 2);
+      expect(decoded[0].caption, 'Baru tanam');
+      expect(decoded[1].path, '/tmp/b.jpg');
+
+      // Fallback kompatibilitas data lama (hanya photo_path tunggal)
+      final legacy = PhotoAttachment.decodeList(
+        null,
+        fallbackPath: '/tmp/lama.jpg',
+        fallbackDate: now,
+      );
+      expect(legacy.length, 1);
+      expect(legacy.first.path, '/tmp/lama.jpg');
+    });
+
+    test('PDF lengkap & siklus berhasil menyematkan foto terkompresi dan grafik', () async {
+      final tempDir = await Directory.systemTemp.createTemp('sikong_pdf_test_');
+      try {
+        final testImg = img.Image(width: 800, height: 600);
+        img.fill(testImg, color: img.ColorRgb8(46, 125, 50));
+        final imgFile = File('${tempDir.path}/sample_bed.jpg');
+        await imgFile.writeAsBytes(img.encodeJpg(testImg, quality: 85));
+
+        final nowIso = DateTime.now().toUtc().toIso8601String();
+        final photo = PhotoAttachment(
+          path: imgFile.path,
+          caption: 'Baru tanam 100 pokok',
+          takenAt: DateTime(2026, 12, 11, 9, 0),
+        );
+        final farmer = FarmerProfile(
+          id: 'f-1',
+          name: 'Anto',
+          farmerGroup: 'Kelompok Tani Dilang Puti',
+          village: 'Dilang Puti',
+          timezone: 'Asia/Makassar',
+          photoPath: imgFile.path,
+          totalLandHa: 0.5,
+          username: 'anto',
+          updatedAt: nowIso,
+        );
+        final plot = Plot(
+          id: 'p-1',
+          farmerId: 'f-1',
+          name: 'Kebun Utama',
+          areaHa: 0.5,
+          soilType: 'Ultisol',
+          updatedAt: nowIso,
+        );
+        final cycle = PlantingCycle(
+          id: 'c-1',
+          plotId: 'p-1',
+          name: 'MT Des 2026',
+          variety: 'Bibit A',
+          plantingDate: DateTime(2026, 12, 1),
+          updatedAt: nowIso,
+        );
+        final txs = [
+          FarmTransaction(
+            id: 'tx-1',
+            cycleId: 'c-1',
+            type: 'expense',
+            category: 'Pupuk & Dolomit',
+            amountIdr: 450000,
+            txDate: DateTime(2026, 12, 2),
+            photos: [photo.copyWith(caption: 'Nota pupuk')],
+            updatedAt: nowIso,
+          ),
+          FarmTransaction(
+            id: 'tx-2',
+            cycleId: 'c-1',
+            type: 'income',
+            category: 'Panen Singkong',
+            amountIdr: 2400000,
+            weightKg: 1200,
+            salesChannel: 'Jual Mentah (Tengkulak)',
+            txDate: DateTime(2027, 9, 2),
+            photos: [photo.copyWith(caption: 'Hasil panen')],
+            updatedAt: nowIso,
+          ),
+        ];
+        final beds = [
+          PlantingBed(
+            id: 'b-1',
+            cycleId: 'c-1',
+            bedName: 'Bedengan 1',
+            plantCount: 100,
+            seedVariety: 'Bibit A',
+            fertilizerType: 'Pupuk Kompos / Kandang',
+            treatmentCostIdr: 120000,
+            plantedDate: DateTime(2026, 12, 1),
+            harvestedPlants: 100,
+            harvestKg: 420,
+            photos: [photo, photo.copyWith(caption: 'Umur 3 bln')],
+            updatedAt: nowIso,
+          ),
+        ];
+        final inv = [
+          InventoryItem(
+            id: 'i-1',
+            name: 'Cangkul Baja',
+            priceIdr: 85000,
+            quantity: 3,
+            photos: [photo.copyWith(caption: 'Kondisi baik')],
+            updatedAt: nowIso,
+          ),
+        ];
+        final pests = [
+          PestLog(
+            id: 'pl-1',
+            cycleId: 'c-1',
+            observedAt: DateTime(2026, 12, 11),
+            symptomIds: const ['daun_bercak_kuning_kecil'],
+            suspectedPest: 'Tungau Merah',
+            matchScore: 80,
+            photos: [photo.copyWith(caption: 'Bawah daun')],
+            aiLabel: 'tungau_merah',
+            updatedAt: nowIso,
+          ),
+        ];
+
+        // Uji round-trip serialization semua model dengan multi-foto
+        expect(FarmTransaction.fromMap(txs.first.toMap()).photos.length, 1);
+        expect(PlantingBed.fromMap(beds.first.toMap()).allPhotos.length, 2);
+        expect(InventoryItem.fromMap(inv.first.toMap()).allPhotos.length, 1);
+        expect(PestLog.fromMap(pests.first.toMap()).allPhotos.length, 1);
+
+        final cyclePdf = await ExportService.generateCycleFinancePdf(
+          farmer: farmer,
+          plot: plot,
+          cycle: cycle,
+          transactions: txs,
+          beds: beds,
+        );
+        expect(ascii.decode(cyclePdf.sublist(0, 4)), '%PDF');
+        expect(cyclePdf.length, greaterThan(5000));
+
+        final fullPdf = await ExportService.generateFullReportPdf(
+          farmer: farmer,
+          plots: [plot],
+          cycles: [cycle],
+          transactions: txs,
+          inventoryItems: inv,
+          seedStocks: const [],
+          pestLogs: pests,
+          beds: beds,
+        );
+        expect(ascii.decode(fullPdf.sublist(0, 4)), '%PDF');
+        expect(fullPdf.length, greaterThan(8000));
+      } finally {
+        if (tempDir.existsSync()) {
+          await tempDir.delete(recursive: true);
+        }
+      }
     });
   });
 }
