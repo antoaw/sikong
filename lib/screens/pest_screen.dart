@@ -1,14 +1,12 @@
 import 'dart:convert';
-import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import '../data/pest_rules_data.dart';
 import '../models/models.dart';
 import '../services/backup_service.dart';
 import '../services/diagnosis_service.dart';
 import '../state/app_state.dart';
+import '../widgets/photo_gallery_widgets.dart';
 
 class PestScreen extends StatefulWidget {
   final AppState appState;
@@ -23,9 +21,8 @@ class _PestScreenState extends State<PestScreen> {
   final Set<String> _selectedSymptoms = {};
   final _noteCtrl = TextEditingController();
   final _actionCtrl = TextEditingController();
-  final _picker = ImagePicker();
 
-  String? _pickedTempPath;
+  List<PhotoAttachment> _pickedPhotos = [];
   String? _manualAiLabel;
 
   static const _targetPhotosPerClass = 30;
@@ -37,27 +34,6 @@ class _PestScreenState extends State<PestScreen> {
     super.dispose();
   }
 
-  Future<void> _pickPhoto(ImageSource source) async {
-    try {
-      final file = await _picker.pickImage(
-        source: source,
-        maxWidth: 1280,
-        imageQuality: 85,
-      );
-      if (file != null && mounted) {
-        setState(() => _pickedTempPath = file.path);
-      }
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content:
-              Text('Tidak dapat mengakses kamera/galeri pada perangkat ini.'),
-        ),
-      );
-    }
-  }
-
   Future<void> _saveLog(List<DiagnosisMatch> matches) async {
     final cycle = widget.appState.activeCycle;
     if (cycle == null) return;
@@ -67,21 +43,19 @@ class _PestScreenState extends State<PestScreen> {
     final suspected = top?.rule.name ?? 'Pengamatan Lapangan (Belum Pasti)';
     final score = top?.scorePercent ?? 0;
 
-    final tempPath = _pickedTempPath;
-    String? savedPhotoPath;
-    if (tempPath != null) {
-      savedPhotoPath = await BackupService.savePestPhotoPermanently(
-        sourcePath: tempPath,
-        aiLabel: aiLabel,
-      );
-    }
+    final savedPhotos = await BackupService.persistPhotoAttachments(
+      photos: _pickedPhotos,
+      subfolder: 'sikong_ai_photos',
+      prefix: aiLabel.isEmpty ? 'belum_label' : aiLabel,
+    );
 
     await widget.appState.addPestLog(
       cycleId: cycle.id,
       symptomIds: _selectedSymptoms.toList(),
       suspectedPest: suspected,
       matchScore: score,
-      photoPath: savedPhotoPath,
+      photoPath: savedPhotos.isNotEmpty ? savedPhotos.first.path : null,
+      photos: savedPhotos,
       aiLabel: aiLabel,
       actionTaken: _actionCtrl.text,
       note: _noteCtrl.text,
@@ -90,7 +64,7 @@ class _PestScreenState extends State<PestScreen> {
     if (!mounted) return;
     setState(() {
       _selectedSymptoms.clear();
-      _pickedTempPath = null;
+      _pickedPhotos = [];
       _manualAiLabel = null;
       _noteCtrl.clear();
       _actionCtrl.clear();
@@ -99,8 +73,8 @@ class _PestScreenState extends State<PestScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          savedPhotoPath != null
-              ? 'Catatan & foto tersimpan lokal (siap untuk bahan latih AI V2)!'
+          savedPhotos.isNotEmpty
+              ? 'Catatan & ${savedPhotos.length} foto tersimpan lokal (siap untuk bahan latih AI V2)!'
               : 'Catatan diagnosa hama/penyakit tersimpan.',
         ),
       ),
@@ -108,13 +82,16 @@ class _PestScreenState extends State<PestScreen> {
   }
 
   Future<void> _exportAiDatasetManifest() async {
-    final photoLogs =
-        widget.appState.pestLogs.where((l) => l.photoPath != null).toList();
+    final photoLogs = widget.appState.pestLogs
+        .where((l) => l.allPhotos.isNotEmpty)
+        .toList();
+    final totalPhotos =
+        photoLogs.fold<int>(0, (sum, l) => sum + l.allPhotos.length);
     final manifest = {
       'app': 'SiKong AI Dataset Manifest',
       'exported_at': DateTime.now().toUtc().toIso8601String(),
       'target_per_class': _targetPhotosPerClass,
-      'total_labeled_photos': photoLogs.length,
+      'total_labeled_photos': totalPhotos,
       'samples': photoLogs
           .map((l) => {
                 'id': l.id,
@@ -122,6 +99,7 @@ class _PestScreenState extends State<PestScreen> {
                 'suspected_pest': l.suspectedPest,
                 'observed_at': l.observedAt.toIso8601String(),
                 'photo_path': l.photoPath,
+                'photos': l.allPhotos.map((p) => p.toMap()).toList(),
                 'symptoms': l.symptomIds,
                 'note': l.note,
               })
@@ -132,7 +110,7 @@ class _PestScreenState extends State<PestScreen> {
     await BackupService.shareFileContent(
       filename: 'sikong_ai_dataset_manifest_$tag.json',
       content: jsonStr,
-      message: 'Manifest Dataset Foto AI SiKong (${photoLogs.length} foto).',
+      message: 'Manifest Dataset Foto AI SiKong ($totalPhotos foto).',
     );
   }
 
@@ -142,8 +120,8 @@ class _PestScreenState extends State<PestScreen> {
     final logs = cycle == null
         ? <PestLog>[]
         : widget.appState.pestLogsForCycle(cycle.id);
-    final totalAiPhotos =
-        widget.appState.pestLogs.where((l) => l.photoPath != null).length;
+    final totalAiPhotos = widget.appState.pestLogs
+        .fold<int>(0, (sum, l) => sum + l.allPhotos.length);
 
     return DefaultTabController(
       length: 2,
@@ -173,7 +151,6 @@ class _PestScreenState extends State<PestScreen> {
   Widget _buildDiagnosisTab(PlantingCycle? cycle) {
     final matches = DiagnosisService.diagnose(_selectedSymptoms);
     final topLabel = matches.isNotEmpty ? matches.first.rule.aiLabel : null;
-    final currentTemp = _pickedTempPath;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -248,42 +225,18 @@ class _PestScreenState extends State<PestScreen> {
           style: TextStyle(fontSize: 12, color: Colors.black54),
         ),
         const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () => _pickPhoto(ImageSource.camera),
-                icon: const Icon(Icons.camera_alt_outlined),
-                label: const Text('Kamera'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () => _pickPhoto(ImageSource.gallery),
-                icon: const Icon(Icons.photo_outlined),
-                label: const Text('Galeri'),
-              ),
-            ),
+        MultiPhotoEditorField(
+          photos: _pickedPhotos,
+          label: 'Foto Gejala / Tanaman (bisa banyak sudut)',
+          captionSuggestions: const [
+            'Daun atas',
+            'Bawah daun',
+            'Batang',
+            'Umbi / akar',
+            'Tampak keseluruhan',
           ],
+          onChanged: (next) => setState(() => _pickedPhotos = next),
         ),
-        if (currentTemp != null) ...[
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: kIsWeb
-                ? const ListTile(
-                    leading: Icon(Icons.image),
-                    title: Text('Foto terpilih'),
-                  )
-                : Image.file(
-                    File(currentTemp),
-                    height: 180,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                  ),
-          ),
-        ],
         const SizedBox(height: 10),
         DropdownButtonFormField<String>(
           key: ValueKey(_manualAiLabel ?? topLabel ?? 'belum_pasti'),
@@ -330,7 +283,7 @@ class _PestScreenState extends State<PestScreen> {
         const SizedBox(height: 14),
         FilledButton.icon(
           onPressed: (cycle == null ||
-                  (_selectedSymptoms.isEmpty && _pickedTempPath == null))
+                  (_selectedSymptoms.isEmpty && _pickedPhotos.isEmpty))
               ? null
               : () => _saveLog(matches),
           icon: const Icon(Icons.save_outlined),
@@ -405,8 +358,9 @@ class _PestScreenState extends State<PestScreen> {
     final dateFmt = DateFormat('dd MMM yyyy, HH:mm');
     final countsByLabel = <String, int>{};
     for (final l in widget.appState.pestLogs) {
-      if (l.photoPath != null) {
-        countsByLabel[l.aiLabel] = (countsByLabel[l.aiLabel] ?? 0) + 1;
+      final photoCount = l.allPhotos.length;
+      if (photoCount > 0) {
+        countsByLabel[l.aiLabel] = (countsByLabel[l.aiLabel] ?? 0) + photoCount;
       }
     }
 
@@ -508,26 +462,19 @@ class _PestScreenState extends State<PestScreen> {
           )
         else
           ...logs.map((log) {
-            final photoPath = log.photoPath;
-            final File? photoFile =
-                (!kIsWeb && photoPath != null && File(photoPath).existsSync())
-                    ? File(photoPath)
-                    : null;
+            final logPhotos = log.allPhotos;
             return Card(
               margin: const EdgeInsets.only(bottom: 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (photoFile != null)
-                    ClipRRect(
-                      borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(12),
-                      ),
-                      child: Image.file(
-                        photoFile,
-                        height: 160,
-                        width: double.infinity,
-                        fit: BoxFit.cover,
+                  if (logPhotos.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 2),
+                      child: PhotoThumbnailStrip(
+                        photos: logPhotos,
+                        title: '${log.suspectedPest} (${log.aiLabel})',
+                        size: 92,
                       ),
                     ),
                   ListTile(

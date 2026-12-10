@@ -110,7 +110,7 @@ class PlotsScreen extends StatelessWidget {
                   ),
                 ),
                 TextButton.icon(
-                  onPressed: () => _showNewCycleDialog(context, plot),
+                  onPressed: () => _showCycleDialog(context, plot: plot),
                   icon: const Icon(Icons.add_circle_outline, size: 18),
                   label: const Text('Siklus Baru'),
                 ),
@@ -147,49 +147,86 @@ class PlotsScreen extends StatelessWidget {
                       'Tanam: ${dateFmt.format(cycle.plantingDate)} • '
                       '${cycle.variety} • ${cycle.spacingRowCm}x${cycle.spacingColCm} cm',
                     ),
-                    trailing: PopupMenuButton<String>(
-                      onSelected: (val) async {
-                        if (val == 'select') {
-                          appState.selectCycle(cycle.id);
-                        } else if (val == 'toggle_status') {
-                          await appState.toggleCycleStatus(cycle);
-                        } else if (val == 'regen') {
-                          await appState.regenerateSchedule(cycle);
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content:
-                                    Text('Jadwal tanam diperbarui ulang.'),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Edit Siklus',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.edit_outlined, size: 19),
+                          onPressed: () => _showCycleDialog(
+                            context,
+                            plot: plot,
+                            existing: cycle,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Hapus Siklus',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            size: 19,
+                            color: Colors.red,
+                          ),
+                          onPressed: () => _confirmDeleteCycle(context, cycle),
+                        ),
+                        PopupMenuButton<String>(
+                          padding: EdgeInsets.zero,
+                          icon: const Icon(Icons.more_vert, size: 19),
+                          onSelected: (val) async {
+                            if (val == 'select') {
+                              appState.selectCycle(cycle.id);
+                            } else if (val == 'edit') {
+                              await _showCycleDialog(
+                                context,
+                                plot: plot,
+                                existing: cycle,
+                              );
+                            } else if (val == 'toggle_status') {
+                              await appState.toggleCycleStatus(cycle);
+                            } else if (val == 'regen') {
+                              await appState.regenerateSchedule(cycle);
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content:
+                                        Text('Jadwal tanam diperbarui ulang.'),
+                                  ),
+                                );
+                              }
+                            } else if (val == 'delete') {
+                              await _confirmDeleteCycle(context, cycle);
+                            }
+                          },
+                          itemBuilder: (_) => [
+                            const PopupMenuItem(
+                              value: 'select',
+                              child: Text('Jadikan Siklus Aktif'),
+                            ),
+                            const PopupMenuItem(
+                              value: 'edit',
+                              child: Text('Edit Siklus'),
+                            ),
+                            PopupMenuItem(
+                              value: 'toggle_status',
+                              child: Text(
+                                cycle.status == 'aktif'
+                                    ? 'Tandai Sudah Panen'
+                                    : 'Aktifkan Kembali',
                               ),
-                            );
-                          }
-                        } else if (val == 'delete') {
-                          await appState.deleteCycle(cycle.id);
-                        }
-                      },
-                      itemBuilder: (_) => [
-                        const PopupMenuItem(
-                          value: 'select',
-                          child: Text('Jadikan Siklus Aktif'),
-                        ),
-                        PopupMenuItem(
-                          value: 'toggle_status',
-                          child: Text(
-                            cycle.status == 'aktif'
-                                ? 'Tandai Sudah Panen'
-                                : 'Aktifkan Kembali',
-                          ),
-                        ),
-                        const PopupMenuItem(
-                          value: 'regen',
-                          child: Text('Buat Ulang Jadwal Otomatis'),
-                        ),
-                        const PopupMenuItem(
-                          value: 'delete',
-                          child: Text(
-                            'Hapus Siklus',
-                            style: TextStyle(color: Colors.red),
-                          ),
+                            ),
+                            const PopupMenuItem(
+                              value: 'regen',
+                              child: Text('Buat Ulang Jadwal Otomatis'),
+                            ),
+                            const PopupMenuItem(
+                              value: 'delete',
+                              child: Text(
+                                'Hapus Siklus',
+                                style: TextStyle(color: Colors.red),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -307,20 +344,33 @@ class PlotsScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _showNewCycleDialog(BuildContext context, Plot plot) async {
+  Future<void> _showCycleDialog(
+    BuildContext context, {
+    required Plot plot,
+    PlantingCycle? existing,
+  }) async {
+    final isEdit = existing != null;
     final est = CalculatorService.calculate(areaHa: plot.areaHa);
     final nameCtrl = TextEditingController(
-      text: 'Musim Tanam ${DateTime.now().year}',
+      text: existing?.name ?? 'Musim Tanam ${DateTime.now().year}',
     );
-    final varietyCtrl = TextEditingController(text: 'Singkong Manis / Lokal');
-    final rowCtrl = TextEditingController(text: '100');
-    final colCtrl = TextEditingController(text: '80');
-    final usageCtrl =
-        TextEditingController(text: 'Pakan ternak, keripik & jual mentah');
+    final varietyCtrl = TextEditingController(
+      text: existing?.variety ?? 'Singkong Manis / Lokal',
+    );
+    final rowCtrl = TextEditingController(
+      text: (existing?.spacingRowCm ?? 100).toString(),
+    );
+    final colCtrl = TextEditingController(
+      text: (existing?.spacingColCm ?? 80).toString(),
+    );
+    final usageCtrl = TextEditingController(
+      text: existing?.targetUsage ?? 'Pakan ternak, keripik & jual mentah',
+    );
     final deductQtyCtrl =
         TextEditingController(text: est.baseCuttings.toString());
-    DateTime plantingDate = DateTime.now();
+    DateTime plantingDate = existing?.plantingDate ?? DateTime.now();
     String? selectedSeedId;
+    bool regenScheduleOnEdit = false;
 
     final availableSeeds =
         appState.seedStocks.where((s) => s.quantity > 0).toList();
@@ -331,7 +381,11 @@ class PlotsScreen extends StatelessWidget {
         builder: (ctx, setDialogState) {
           final dateStr = DateFormat('dd MMM yyyy').format(plantingDate);
           return AlertDialog(
-            title: Text('Siklus Tanam Baru • ${plot.name}'),
+            title: Text(
+              isEdit
+                  ? 'Edit Siklus • ${plot.name}'
+                  : 'Siklus Tanam Baru • ${plot.name}',
+            ),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -402,7 +456,20 @@ class PlotsScreen extends StatelessWidget {
                       border: OutlineInputBorder(),
                     ),
                   ),
-                  if (availableSeeds.isNotEmpty) ...[
+                  if (existing != null) ...[
+                    const SizedBox(height: 8),
+                    CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      value: regenScheduleOnEdit,
+                      title: const Text(
+                        'Perbarui ulang jadwal otomatis sesuai tanggal tanam baru',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      onChanged: (v) =>
+                          setDialogState(() => regenScheduleOnEdit = v ?? false),
+                    ),
+                  ] else if (availableSeeds.isNotEmpty) ...[
                     const Divider(height: 20),
                     DropdownButtonFormField<String?>(
                       key: ValueKey(selectedSeedId),
@@ -461,27 +528,76 @@ class PlotsScreen extends StatelessWidget {
               FilledButton(
                 onPressed: () async {
                   if (nameCtrl.text.trim().isEmpty) return;
-                  final deductQty = int.tryParse(deductQtyCtrl.text.trim()) ?? 0;
-                  await appState.createCycle(
-                    plot: plot,
-                    name: nameCtrl.text,
-                    variety: varietyCtrl.text,
-                    spacingRowCm: int.tryParse(rowCtrl.text) ?? 100,
-                    spacingColCm: int.tryParse(colCtrl.text) ?? 80,
-                    plantingDate: plantingDate,
-                    targetUsage: usageCtrl.text,
-                    deductSeedStockId: selectedSeedId,
-                    deductSeedQty: selectedSeedId != null ? deductQty : 0,
-                  );
+                  if (existing != null) {
+                    await appState.updateCycleDetails(
+                      existing: existing,
+                      areaHa: plot.areaHa,
+                      name: nameCtrl.text,
+                      variety: varietyCtrl.text,
+                      spacingRowCm: int.tryParse(rowCtrl.text) ?? 100,
+                      spacingColCm: int.tryParse(colCtrl.text) ?? 80,
+                      plantingDate: plantingDate,
+                      targetUsage: usageCtrl.text,
+                      regenerateSchedule: regenScheduleOnEdit,
+                    );
+                  } else {
+                    final deductQty =
+                        int.tryParse(deductQtyCtrl.text.trim()) ?? 0;
+                    await appState.createCycle(
+                      plot: plot,
+                      name: nameCtrl.text,
+                      variety: varietyCtrl.text,
+                      spacingRowCm: int.tryParse(rowCtrl.text) ?? 100,
+                      spacingColCm: int.tryParse(colCtrl.text) ?? 80,
+                      plantingDate: plantingDate,
+                      targetUsage: usageCtrl.text,
+                      deductSeedStockId: selectedSeedId,
+                      deductSeedQty: selectedSeedId != null ? deductQty : 0,
+                    );
+                  }
                   if (ctx.mounted) Navigator.pop(ctx);
                 },
-                child: const Text('Buat & Jadwalkan'),
+                child: Text(isEdit ? 'Simpan Perubahan' : 'Buat & Jadwalkan'),
               ),
             ],
           );
         },
       ),
     );
+  }
+
+  Future<void> _confirmDeleteCycle(
+    BuildContext context,
+    PlantingCycle cycle,
+  ) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Siklus Tanam?'),
+        content: Text(
+          'Siklus "${cycle.name}" beserta jadwal di dalamnya akan dihapus.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirm == true) {
+      await appState.deleteCycle(cycle.id);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Siklus "${cycle.name}" berhasil dihapus.')),
+        );
+      }
+    }
   }
 
   Future<void> _confirmDeletePlot(BuildContext context, Plot plot) async {

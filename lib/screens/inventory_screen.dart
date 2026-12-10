@@ -1,12 +1,12 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import '../models/models.dart';
 import '../services/backup_service.dart';
 import '../services/report_service.dart';
 import '../state/app_state.dart';
 import '../utils/rupiah_input_formatter.dart';
+import '../widgets/photo_gallery_widgets.dart';
 
 class InventoryScreen extends StatelessWidget {
   final AppState appState;
@@ -89,30 +89,79 @@ class InventoryScreen extends StatelessWidget {
                             DataColumn(label: Text('Aksi')),
                           ],
                           rows: items.map((item) {
-                            final hasPhoto = !kIsWeb &&
-                                item.photoPath != null &&
-                                File(item.photoPath!).existsSync();
+                            final validPhotos = kIsWeb
+                                ? item.allPhotos
+                                : item.allPhotos
+                                    .where((p) => File(p.path).existsSync())
+                                    .toList();
+                            final hasPhoto = validPhotos.isNotEmpty;
                             return DataRow(
                               cells: [
                                 DataCell(
                                   GestureDetector(
                                     onTap: hasPhoto
-                                        ? () => _showPhotoPreview(
+                                        ? () => PhotoViewerScreen.open(
                                               context,
-                                              item.name,
-                                              item.photoPath!,
+                                              photos: validPhotos,
+                                              title: item.name,
                                             )
                                         : null,
                                     child: hasPhoto
-                                        ? ClipRRect(
-                                            borderRadius:
-                                                BorderRadius.circular(6),
-                                            child: Image.file(
-                                              File(item.photoPath!),
-                                              width: 36,
-                                              height: 36,
-                                              fit: BoxFit.cover,
-                                            ),
+                                        ? Stack(
+                                            clipBehavior: Clip.none,
+                                            children: [
+                                              ClipRRect(
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                                child: kIsWeb
+                                                    ? Container(
+                                                        width: 38,
+                                                        height: 38,
+                                                        color: Colors
+                                                            .green.shade100,
+                                                        child: const Icon(
+                                                          Icons.photo,
+                                                          size: 18,
+                                                        ),
+                                                      )
+                                                    : Image.file(
+                                                        File(validPhotos
+                                                            .first.path),
+                                                        width: 38,
+                                                        height: 38,
+                                                        fit: BoxFit.cover,
+                                                      ),
+                                              ),
+                                              if (validPhotos.length > 1)
+                                                Positioned(
+                                                  right: -6,
+                                                  top: -4,
+                                                  child: Container(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 4,
+                                                      vertical: 1,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color:
+                                                          Colors.green.shade800,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                        8,
+                                                      ),
+                                                    ),
+                                                    child: Text(
+                                                      '+${validPhotos.length - 1}',
+                                                      style: const TextStyle(
+                                                        color: Colors.white,
+                                                        fontSize: 9,
+                                                        fontWeight:
+                                                            FontWeight.bold,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                            ],
                                           )
                                         : const Icon(
                                             Icons.image_not_supported_outlined,
@@ -271,25 +320,6 @@ class InventoryScreen extends StatelessWidget {
     );
   }
 
-  void _showPhotoPreview(BuildContext context, String title, String path) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: Image.file(File(path), fit: BoxFit.contain),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Tutup'),
-          ),
-        ],
-      ),
-    );
-  }
-
   Future<void> _showItemDialog(
     BuildContext context, {
     InventoryItem? existing,
@@ -307,34 +337,13 @@ class InventoryScreen extends StatelessWidget {
         (existing != null && _conditions.contains(existing.condition))
             ? existing.condition
             : _conditions.first;
-    String? tempPhotoPath = existing?.photoPath;
-    final picker = ImagePicker();
+    List<PhotoAttachment> tempPhotos =
+        List<PhotoAttachment>.of(existing?.allPhotos ?? const []);
 
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
-          Future<void> pickImage(ImageSource src) async {
-            try {
-              final picked = await picker.pickImage(
-                source: src,
-                maxWidth: 1280,
-                imageQuality: 85,
-              );
-              if (picked != null) {
-                setDialogState(() => tempPhotoPath = picked.path);
-              }
-            } catch (_) {
-              // Abaikan jika perangkat tidak mendukung kamera
-            }
-          }
-
-          final currentPath = tempPhotoPath;
-          final File? previewFile =
-              (!kIsWeb && currentPath != null && File(currentPath).existsSync())
-                  ? File(currentPath)
-                  : null;
-
           return AlertDialog(
             title: Text(
               isEdit ? 'Edit Inventaris Barang' : 'Tambah Inventaris Barang',
@@ -406,41 +415,18 @@ class InventoryScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  const Text(
-                    'Foto Barang (opsional)',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => pickImage(ImageSource.camera),
-                          icon: const Icon(Icons.camera_alt_outlined, size: 18),
-                          label: const Text('Kamera'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => pickImage(ImageSource.gallery),
-                          icon: const Icon(Icons.photo_outlined, size: 18),
-                          label: const Text('Galeri'),
-                        ),
-                      ),
+                  MultiPhotoEditorField(
+                    photos: tempPhotos,
+                    label: 'Foto Barang Inventaris',
+                    captionSuggestions: const [
+                      'Tampak depan',
+                      'Kondisi alat',
+                      'Nota pembelian',
+                      'Detail kerusakan',
                     ],
+                    onChanged: (next) =>
+                        setDialogState(() => tempPhotos = next),
                   ),
-                  if (previewFile != null) ...[
-                    const SizedBox(height: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Image.file(
-                        previewFile,
-                        height: 110,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -456,16 +442,12 @@ class InventoryScreen extends StatelessWidget {
                   final price = RupiahInputFormatter.parse(priceCtrl.text);
                   final qty = int.tryParse(qtyCtrl.text.trim()) ?? 1;
 
-                  final pickedPath = tempPhotoPath;
-                  String? finalPhoto = pickedPath;
-                  if (pickedPath != null &&
-                      pickedPath != existing?.photoPath) {
-                    finalPhoto = await BackupService.savePhotoPermanently(
-                      sourcePath: pickedPath,
-                      subfolder: 'sikong_inventory_photos',
-                      prefix: name,
-                    );
-                  }
+                  final savedPhotos =
+                      await BackupService.persistPhotoAttachments(
+                    photos: tempPhotos,
+                    subfolder: 'sikong_inventory_photos',
+                    prefix: name,
+                  );
 
                   await appState.saveInventoryItem(
                     existingId: existing?.id,
@@ -474,7 +456,9 @@ class InventoryScreen extends StatelessWidget {
                     quantity: qty <= 0 ? 1 : qty,
                     condition: condition,
                     note: noteCtrl.text,
-                    photoPath: finalPhoto,
+                    photoPath:
+                        savedPhotos.isNotEmpty ? savedPhotos.first.path : null,
+                    photos: savedPhotos,
                   );
                   if (ctx.mounted) Navigator.pop(ctx);
                 },

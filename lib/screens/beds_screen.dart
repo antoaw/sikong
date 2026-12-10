@@ -1,8 +1,5 @@
-import 'dart:io';
 import 'dart:math' as math;
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../services/backup_service.dart';
@@ -10,6 +7,7 @@ import '../services/bed_analysis_service.dart';
 import '../services/report_service.dart';
 import '../state/app_state.dart';
 import '../utils/rupiah_input_formatter.dart';
+import '../widgets/photo_gallery_widgets.dart';
 
 class BedsScreen extends StatefulWidget {
   final AppState appState;
@@ -159,11 +157,7 @@ class _BedsScreenState extends State<BedsScreen> {
           )
         else
           ...beds.map((bed) {
-            final photoPath = bed.photoPath;
-            final File? photoFile =
-                (!kIsWeb && photoPath != null && File(photoPath).existsSync())
-                    ? File(photoPath)
-                    : null;
+            final bedPhotos = bed.allPhotos;
             return Card(
               margin: const EdgeInsets.only(bottom: 10),
               child: InkWell(
@@ -270,16 +264,11 @@ class _BedsScreenState extends State<BedsScreen> {
                           ),
                         ),
                       ],
-                      if (photoFile != null) ...[
-                        const SizedBox(height: 8),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: Image.file(
-                            photoFile,
-                            height: 120,
-                            width: double.infinity,
-                            fit: BoxFit.cover,
-                          ),
+                      if (bedPhotos.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        PhotoThumbnailStrip(
+                          photos: bedPhotos,
+                          title: '${bed.bedName} (${bed.seedVariety})',
                         ),
                       ],
                       const SizedBox(height: 8),
@@ -703,8 +692,8 @@ class _BedsScreenState extends State<BedsScreen> {
             ? existing.fertilizerType
             : _fertilizerTypes[1];
     DateTime plantedDate = existing?.plantedDate ?? cycle.plantingDate;
-    String? tempPhotoPath = existing?.photoPath;
-    final picker = ImagePicker();
+    List<PhotoAttachment> tempPhotos =
+        List<PhotoAttachment>.of(existing?.allPhotos ?? const []);
     final seedNames = widget.appState.seedStocks
         .map((s) => s.seedType)
         .toSet()
@@ -714,21 +703,6 @@ class _BedsScreenState extends State<BedsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
-          Future<void> pickPhoto(ImageSource src) async {
-            try {
-              final picked = await picker.pickImage(
-                source: src,
-                maxWidth: 1280,
-                imageQuality: 85,
-              );
-              if (picked != null) {
-                setDialogState(() => tempPhotoPath = picked.path);
-              }
-            } catch (_) {
-              // Abaikan jika perangkat tidak mendukung kamera
-            }
-          }
-
           return AlertDialog(
             title: Text(
               focusHarvest
@@ -902,24 +876,19 @@ class _BedsScreenState extends State<BedsScreen> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => pickPhoto(ImageSource.camera),
-                          icon: const Icon(Icons.camera_alt_outlined, size: 17),
-                          label: const Text('Foto Kamera'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => pickPhoto(ImageSource.gallery),
-                          icon: const Icon(Icons.photo_outlined, size: 17),
-                          label: const Text('Galeri'),
-                        ),
-                      ),
+                  MultiPhotoEditorField(
+                    photos: tempPhotos,
+                    label: 'Foto Perkembangan Bedengan',
+                    captionSuggestions: const [
+                      'Baru tanam',
+                      'Umur 1 bln',
+                      'Pemupukan',
+                      'Umur 3 bln',
+                      'Umur 6 bln',
+                      'Hasil panen',
                     ],
+                    onChanged: (next) =>
+                        setDialogState(() => tempPhotos = next),
                   ),
                   const SizedBox(height: 10),
                   TextField(
@@ -952,16 +921,12 @@ class _BedsScreenState extends State<BedsScreen> {
                   final pricePerKg =
                       RupiahInputFormatter.parse(priceKgCtrl.text);
 
-                  final pickedPath = tempPhotoPath;
-                  String? finalPhoto = pickedPath;
-                  if (pickedPath != null &&
-                      pickedPath != existing?.photoPath) {
-                    finalPhoto = await BackupService.savePhotoPermanently(
-                      sourcePath: pickedPath,
-                      subfolder: 'sikong_bed_photos',
-                      prefix: bName,
-                    );
-                  }
+                  final savedPhotos =
+                      await BackupService.persistPhotoAttachments(
+                    photos: tempPhotos,
+                    subfolder: 'sikong_bed_photos',
+                    prefix: bName,
+                  );
 
                   await widget.appState.saveBed(
                     existingId: existing?.id,
@@ -979,7 +944,9 @@ class _BedsScreenState extends State<BedsScreen> {
                     harvestKg: harvestKg < 0 ? 0 : harvestKg,
                     harvestPricePerKg: pricePerKg <= 0 ? 1800 : pricePerKg,
                     qualityNote: qualityCtrl.text,
-                    photoPath: finalPhoto,
+                    photoPath:
+                        savedPhotos.isNotEmpty ? savedPhotos.first.path : null,
+                    photos: savedPhotos,
                     note: noteCtrl.text,
                   );
                   if (ctx.mounted) Navigator.pop(ctx);

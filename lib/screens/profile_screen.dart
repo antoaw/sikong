@@ -9,6 +9,7 @@ import '../services/export_service.dart';
 import '../services/notification_service.dart';
 import '../services/report_service.dart';
 import '../state/app_state.dart';
+import '../widgets/photo_gallery_widgets.dart';
 
 class ProfileScreen extends StatefulWidget {
   final AppState appState;
@@ -649,6 +650,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     'Catatan Hama & Foto AI',
                     '${widget.appState.pestLogs.length} catatan',
                   ),
+                  _statRow(
+                    'Total Dokumentasi Foto',
+                    '${widget.appState.totalDocumentationPhotos} foto (masuk PDF)',
+                  ),
                   const SizedBox(height: 14),
                   if (_exporting)
                     const Center(
@@ -820,7 +825,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 8),
                   const Text(
-                    'SiKong v1.3.0 • Offline-First + Cloud Ready',
+                    'SiKong v1.4.0 • Offline-First + Cloud Ready',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 11, color: Colors.grey),
                   ),
@@ -864,11 +869,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _showPhotoSourceDialog(BuildContext context) async {
+    final currentPhoto = _photoPath;
+    final hasPhoto =
+        !kIsWeb && currentPhoto != null && File(currentPhoto).existsSync();
     await showModalBottomSheet<void>(
       context: context,
       builder: (ctx) => SafeArea(
         child: Wrap(
           children: [
+            if (hasPhoto)
+              ListTile(
+                leading: const Icon(Icons.fullscreen),
+                title: const Text('Lihat Foto Profil Layar Penuh'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  PhotoViewerScreen.openSingle(
+                    context,
+                    path: currentPhoto,
+                    title: widget.appState.farmer?.name ?? 'Foto Profil',
+                    caption: 'Foto Profil Petani',
+                  );
+                },
+              ),
             ListTile(
               leading: const Icon(Icons.camera_alt_outlined),
               title: const Text('Ambil Foto dari Kamera'),

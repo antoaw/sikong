@@ -7,6 +7,7 @@ import '../services/export_service.dart';
 import '../services/report_service.dart';
 import '../state/app_state.dart';
 import '../utils/rupiah_input_formatter.dart';
+import '../widgets/photo_gallery_widgets.dart';
 
 class FinanceScreen extends StatefulWidget {
   final AppState appState;
@@ -254,6 +255,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                     plot: plot,
                     cycle: cycle,
                     transactions: txList,
+                    beds: appState.bedsForCycle(cycle.id),
                   );
                   final safeCycle =
                       cycle.name.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
@@ -474,69 +476,86 @@ class _FinanceScreenState extends State<FinanceScreen> {
     FarmTransaction tx,
   ) {
     final dateStr = DateFormat('dd MMM yyyy').format(tx.txDate);
+    final txTitle = tx.isIncome && tx.salesChannel.isNotEmpty
+        ? tx.salesChannel
+        : tx.category;
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        onTap: () => _showTxDialog(
-          context,
-          cycle: cycle,
-          isIncome: tx.isIncome,
-          existing: tx,
-        ),
-        leading: CircleAvatar(
-          backgroundColor:
-              tx.isIncome ? Colors.green.shade100 : Colors.orange.shade100,
-          child: Icon(
-            tx.isIncome ? Icons.arrow_downward : Icons.arrow_upward,
-            color: tx.isIncome ? Colors.green.shade800 : Colors.orange.shade800,
-          ),
-        ),
-        title: Text(
-          tx.isIncome && tx.salesChannel.isNotEmpty
-              ? tx.salesChannel
-              : tx.category,
-          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-        ),
-        subtitle: Text(
-          '$dateStr'
-          '${tx.weightKg > 0 ? ' • ${tx.weightKg.toStringAsFixed(0)} kg' : ''}'
-          '${tx.note.isNotEmpty ? '\n${tx.note}' : ''}',
-          style: const TextStyle(fontSize: 12),
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              '${tx.isIncome ? '+' : '-'}${ReportService.formatRupiah(tx.amountIdr)}',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ListTile(
+            onTap: () => _showTxDialog(
+              context,
+              cycle: cycle,
+              isIncome: tx.isIncome,
+              existing: tx,
+            ),
+            leading: CircleAvatar(
+              backgroundColor:
+                  tx.isIncome ? Colors.green.shade100 : Colors.orange.shade100,
+              child: Icon(
+                tx.isIncome ? Icons.arrow_downward : Icons.arrow_upward,
                 color: tx.isIncome
                     ? Colors.green.shade800
-                    : Colors.orange.shade900,
+                    : Colors.orange.shade800,
               ),
             ),
-            IconButton(
-              tooltip: 'Edit',
-              icon: const Icon(Icons.edit_outlined, size: 18),
-              onPressed: () => _showTxDialog(
-                context,
-                cycle: cycle,
-                isIncome: tx.isIncome,
-                existing: tx,
+            title: Text(
+              txTitle,
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+            ),
+            subtitle: Text(
+              '$dateStr'
+              '${tx.weightKg > 0 ? ' • ${tx.weightKg.toStringAsFixed(0)} kg' : ''}'
+              '${tx.note.isNotEmpty ? '\n${tx.note}' : ''}',
+              style: const TextStyle(fontSize: 12),
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${tx.isIncome ? '+' : '-'}${ReportService.formatRupiah(tx.amountIdr)}',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                    color: tx.isIncome
+                        ? Colors.green.shade800
+                        : Colors.orange.shade900,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Edit',
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  onPressed: () => _showTxDialog(
+                    context,
+                    cycle: cycle,
+                    isIncome: tx.isIncome,
+                    existing: tx,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Hapus',
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    size: 18,
+                    color: Colors.red,
+                  ),
+                  onPressed: () => appState.deleteTransaction(tx.id),
+                ),
+              ],
+            ),
+          ),
+          if (tx.photos.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+              child: PhotoThumbnailStrip(
+                photos: tx.photos,
+                title: '$txTitle ($dateStr)',
+                size: 68,
               ),
             ),
-            IconButton(
-              tooltip: 'Hapus',
-              icon: const Icon(
-                Icons.delete_outline,
-                size: 18,
-                color: Colors.red,
-              ),
-              onPressed: () => appState.deleteTransaction(tx.id),
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -567,6 +586,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
             ? existing.salesChannel
             : _salesChannels.first;
     DateTime txDate = existing?.txDate ?? DateTime.now();
+    List<PhotoAttachment> tempPhotos =
+        List<PhotoAttachment>.of(existing?.photos ?? const []);
 
     await showDialog<void>(
       context: context,
@@ -662,6 +683,28 @@ class _FinanceScreenState extends State<FinanceScreen> {
                       border: OutlineInputBorder(),
                     ),
                   ),
+                  const SizedBox(height: 12),
+                  MultiPhotoEditorField(
+                    photos: tempPhotos,
+                    label: isIncome
+                        ? 'Foto Dokumentasi Panen / Nota Jual'
+                        : 'Foto Nota / Bukti Biaya',
+                    captionSuggestions: isIncome
+                        ? const [
+                            'Hasil panen',
+                            'Timbangan',
+                            'Nota penjualan',
+                            'Muat karung',
+                          ]
+                        : const [
+                            'Nota pupuk',
+                            'Nota bibit',
+                            'Bukti upah',
+                            'Struk belanja',
+                          ],
+                    onChanged: (next) =>
+                        setDialogState(() => tempPhotos = next),
+                  ),
                 ],
               ),
             ),
@@ -678,6 +721,13 @@ class _FinanceScreenState extends State<FinanceScreen> {
                           0;
                   if (amount <= 0 && weight <= 0) return;
 
+                  final savedPhotos =
+                      await BackupService.persistPhotoAttachments(
+                    photos: tempPhotos,
+                    subfolder: 'sikong_finance_photos',
+                    prefix: isIncome ? 'panen' : 'biaya',
+                  );
+
                   await appState.saveTransaction(
                     existingId: existing?.id,
                     cycleId: cycle.id,
@@ -688,6 +738,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                     salesChannel: isIncome ? channel : '',
                     txDate: txDate,
                     note: noteCtrl.text,
+                    photos: savedPhotos,
                   );
                   if (ctx.mounted) Navigator.pop(ctx);
                 },
