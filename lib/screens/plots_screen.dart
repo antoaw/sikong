@@ -260,86 +260,128 @@ class PlotsScreen extends StatelessWidget {
       text: existing?.soilPh != null ? existing!.soilPh.toString() : '',
     );
     final locCtrl = TextEditingController(text: existing?.locationNote ?? '');
+    String? nameErr;
+    String? areaErr;
+    String? phErr;
 
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(existing == null ? 'Tambah Petak Kebun' : 'Edit Petak'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Nama Petak (mis. Petak Bawah)',
-                  border: OutlineInputBorder(),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(existing == null ? 'Tambah Petak Kebun' : 'Edit Petak'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'Nama Petak',
+                    hintText: 'mis. Petak Bawah',
+                    errorText: nameErr,
+                    errorMaxLines: 2,
+                    border: const OutlineInputBorder(),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: areaCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'Luas Lahan (hektar, mis. 0.5)',
-                  border: OutlineInputBorder(),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: areaCtrl,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: 'Luas Lahan (hektar)',
+                    helperText: 'Contoh: 0.5 untuk setengah hektar',
+                    helperMaxLines: 2,
+                    errorText: areaErr,
+                    errorMaxLines: 2,
+                    border: const OutlineInputBorder(),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: soilCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Kondisi / Jenis Tanah',
-                  border: OutlineInputBorder(),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: soilCtrl,
+                  maxLines: 2,
+                  minLines: 1,
+                  decoration: const InputDecoration(
+                    labelText: 'Kondisi / Jenis Tanah',
+                    border: OutlineInputBorder(),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: phCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'pH Tanah (opsional, mis. 5.0)',
-                  border: OutlineInputBorder(),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: phCtrl,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: 'pH Tanah (opsional)',
+                    helperText: 'Rentang normal 3.5 sampai 8.5 (mis. 5.0)',
+                    helperMaxLines: 2,
+                    errorText: phErr,
+                    errorMaxLines: 2,
+                    border: const OutlineInputBorder(),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: locCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Catatan Lokasi',
-                  border: OutlineInputBorder(),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: locCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Catatan Lokasi',
+                    border: OutlineInputBorder(),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final name = nameCtrl.text.trim();
+                final area =
+                    double.tryParse(areaCtrl.text.trim().replaceAll(',', '.'));
+                final phText = phCtrl.text.trim();
+                final ph = phText.isEmpty
+                    ? null
+                    : double.tryParse(phText.replaceAll(',', '.'));
+
+                String? nE;
+                String? aE;
+                String? pE;
+                if (name.isEmpty) {
+                  nE = 'Nama petak wajib diisi.';
+                }
+                if (area == null || area <= 0) {
+                  aE = 'Luas lahan wajib diisi dan harus lebih dari 0 ha.';
+                }
+                if (phText.isNotEmpty && (ph == null || ph <= 0 || ph > 14)) {
+                  pE = 'pH tanah harus angka antara 1 sampai 14.';
+                }
+                if (nE != null || aE != null || pE != null) {
+                  setDialogState(() {
+                    nameErr = nE;
+                    areaErr = aE;
+                    phErr = pE;
+                  });
+                  return;
+                }
+
+                await appState.savePlot(
+                  existingId: existing?.id,
+                  name: name,
+                  areaHa: area!,
+                  soilType: soilCtrl.text,
+                  soilPh: ph,
+                  locationNote: locCtrl.text,
+                );
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('Simpan'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              final name = nameCtrl.text.trim();
-              final area =
-                  double.tryParse(areaCtrl.text.replaceAll(',', '.')) ?? 0.5;
-              final ph = double.tryParse(phCtrl.text.replaceAll(',', '.'));
-              if (name.isEmpty) return;
-              await appState.savePlot(
-                existingId: existing?.id,
-                name: name,
-                areaHa: area <= 0 ? 0.1 : area,
-                soilType: soilCtrl.text,
-                soilPh: ph,
-                locationNote: locCtrl.text,
-              );
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: const Text('Simpan'),
-          ),
-        ],
       ),
     );
   }
@@ -371,6 +413,8 @@ class PlotsScreen extends StatelessWidget {
     DateTime plantingDate = existing?.plantingDate ?? DateTime.now();
     String? selectedSeedId;
     bool regenScheduleOnEdit = false;
+    String? nameErr;
+    String? spacingErr;
 
     final availableSeeds =
         appState.seedStocks.where((s) => s.quantity > 0).toList();
@@ -389,12 +433,16 @@ class PlotsScreen extends StatelessWidget {
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   TextField(
                     controller: nameCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Nama Siklus (mis. MT 1 2026)',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: 'Nama Siklus',
+                      hintText: 'mis. MT 1 2026',
+                      errorText: nameErr,
+                      errorMaxLines: 2,
+                      border: const OutlineInputBorder(),
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -402,6 +450,9 @@ class PlotsScreen extends StatelessWidget {
                     controller: varietyCtrl,
                     decoration: const InputDecoration(
                       labelText: 'Varietas Bibit',
+                      helperText:
+                          'Catatan: pastikan kecocokan varietas ke PPL setempat (cek PPL).',
+                      helperMaxLines: 2,
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -413,7 +464,7 @@ class PlotsScreen extends StatelessWidget {
                           controller: rowCtrl,
                           keyboardType: TextInputType.number,
                           decoration: const InputDecoration(
-                            labelText: 'Jarak Baris (cm)',
+                            labelText: 'Baris (cm)',
                             border: OutlineInputBorder(),
                           ),
                         ),
@@ -424,13 +475,24 @@ class PlotsScreen extends StatelessWidget {
                           controller: colCtrl,
                           keyboardType: TextInputType.number,
                           decoration: const InputDecoration(
-                            labelText: 'Jarak Tanam (cm)',
+                            labelText: 'Dalam Baris (cm)',
                             border: OutlineInputBorder(),
                           ),
                         ),
                       ),
                     ],
                   ),
+                  if (spacingErr != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        spacingErr!,
+                        style: TextStyle(
+                          color: Colors.red.shade700,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 10),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
@@ -527,15 +589,31 @@ class PlotsScreen extends StatelessWidget {
               ),
               FilledButton(
                 onPressed: () async {
-                  if (nameCtrl.text.trim().isEmpty) return;
+                  final rowVal = int.tryParse(rowCtrl.text.trim());
+                  final colVal = int.tryParse(colCtrl.text.trim());
+                  String? nE;
+                  String? sE;
+                  if (nameCtrl.text.trim().isEmpty) {
+                    nE = 'Nama siklus wajib diisi.';
+                  }
+                  if (rowVal == null || rowVal <= 10 || colVal == null || colVal <= 10) {
+                    sE = 'Jarak tanam harus lebih dari 10 cm (mis. 100 x 80 cm).';
+                  }
+                  if (nE != null || sE != null) {
+                    setDialogState(() {
+                      nameErr = nE;
+                      spacingErr = sE;
+                    });
+                    return;
+                  }
                   if (existing != null) {
                     await appState.updateCycleDetails(
                       existing: existing,
                       areaHa: plot.areaHa,
                       name: nameCtrl.text,
                       variety: varietyCtrl.text,
-                      spacingRowCm: int.tryParse(rowCtrl.text) ?? 100,
-                      spacingColCm: int.tryParse(colCtrl.text) ?? 80,
+                      spacingRowCm: rowVal!,
+                      spacingColCm: colVal!,
                       plantingDate: plantingDate,
                       targetUsage: usageCtrl.text,
                       regenerateSchedule: regenScheduleOnEdit,
@@ -547,12 +625,14 @@ class PlotsScreen extends StatelessWidget {
                       plot: plot,
                       name: nameCtrl.text,
                       variety: varietyCtrl.text,
-                      spacingRowCm: int.tryParse(rowCtrl.text) ?? 100,
-                      spacingColCm: int.tryParse(colCtrl.text) ?? 80,
+                      spacingRowCm: rowVal!,
+                      spacingColCm: colVal!,
                       plantingDate: plantingDate,
                       targetUsage: usageCtrl.text,
                       deductSeedStockId: selectedSeedId,
-                      deductSeedQty: selectedSeedId != null ? deductQty : 0,
+                      deductSeedQty: selectedSeedId != null && deductQty > 0
+                          ? deductQty
+                          : 0,
                     );
                   }
                   if (ctx.mounted) Navigator.pop(ctx);

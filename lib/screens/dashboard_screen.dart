@@ -2,7 +2,9 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../config/app_config.dart';
 import '../models/models.dart';
+import '../services/backup_service.dart';
 import '../services/report_service.dart';
 import '../state/app_state.dart';
 import 'activity_log_screen.dart';
@@ -36,11 +38,14 @@ class DashboardScreen extends StatelessWidget {
     final cycleTx = activeCycle == null
         ? <FarmTransaction>[]
         : appState.transactionsForCycle(activeCycle.id);
-    final summary = ReportService.summarize(cycleTx);
+    final allSummary = ReportService.summarize(appState.transactions);
+    final activePestCount = activeCycle == null
+        ? appState.pestLogs.length
+        : appState.pestLogsForCycle(activeCycle.id).length;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('SiKong v1.3 • Singkong'),
+        title: const Text('SiKong v${AppConfig.appVersion} • Singkong'),
         actions: [
           IconButton(
             tooltip: 'Riwayat Aktivitas & Jurnal',
@@ -67,17 +72,33 @@ class DashboardScreen extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           children: [
             _buildFarmerHeader(context, farmer),
-            const SizedBox(height: 16),
-            _buildCycleSelectorCard(context, activePlot, activeCycle),
-            const SizedBox(height: 16),
-            _buildQuickActions(context),
-            const SizedBox(height: 16),
-            if (activeCycle != null) ...[
-              _buildFinanceSummaryCard(context, summary),
-              const SizedBox(height: 16),
-              _buildUpcomingTasksCard(context, upcomingTasks),
+            if (appState.shouldShowBackupReminder) ...[
+              const SizedBox(height: 12),
+              _buildBackupReminderBanner(context),
             ],
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            _buildThreePrimaryActions(context),
+            const SizedBox(height: 14),
+            _buildCycleSelectorCard(context, activePlot, activeCycle),
+            if (activeCycle != null && cycleTx.isEmpty) ...[
+              const SizedBox(height: 12),
+              _buildEmptyFinancePromptCard(context),
+            ],
+            const SizedBox(height: 14),
+            _buildOverviewSummaryCard(
+              context,
+              summary: allSummary,
+              activePestCount: activePestCount,
+            ),
+            const SizedBox(height: 14),
+            _buildQuickActions(context),
+            const SizedBox(height: 14),
+            if (activeCycle != null) ...[
+              _buildUpcomingTasksCard(context, upcomingTasks),
+              const SizedBox(height: 14),
+            ],
+            _buildBackupStatusCard(context),
+            const SizedBox(height: 14),
             _buildGuideBanner(context),
             const SizedBox(height: 24),
           ],
@@ -136,7 +157,7 @@ class DashboardScreen extends StatelessWidget {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: const Text(
-                  'v1.3 Offline',
+                  'v${AppConfig.appVersion} Offline',
                   style: TextStyle(color: Colors.white, fontSize: 12),
                 ),
               ),
@@ -389,7 +410,7 @@ class DashboardScreen extends StatelessWidget {
         _quickBtn(
           context,
           icon: Icons.bug_report,
-          label: 'Hama & Foto AI',
+          label: 'Hama & Penyakit',
           onTap: () {
             Navigator.push(
               context,
@@ -400,6 +421,294 @@ class DashboardScreen extends StatelessWidget {
           },
         ),
       ],
+    );
+  }
+
+  Widget _buildBackupReminderBanner(BuildContext context) {
+    final days = appState.daysSinceLastBackup;
+    final msg = days < 0
+        ? 'Data kebun belum pernah dicadangkan (${appState.unsavedSinceBackupCount} data). Cadangkan sekarang.'
+        : 'Data belum dicadangkan $days hari. Cadangkan sekarang.';
+    return Card(
+      color: Colors.amber.shade50,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: Colors.orange.shade400),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            Icon(Icons.backup_outlined, color: Colors.orange.shade800),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                msg,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.orange.shade800,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              ),
+              onPressed: () async {
+                final res = await appState.createFullZipBackup();
+                await BackupService.shareBinaryFile(
+                  filename: res.filename,
+                  bytes: res.bytes,
+                  mimeType: 'application/zip',
+                  message: 'Cadangan data & foto SiKong (${res.filename})',
+                );
+              },
+              child: const Text('Cadangkan', style: TextStyle(fontSize: 12)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildThreePrimaryActions(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.orange.shade800,
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+            ),
+            onPressed: () => onNavigateTab(2),
+            icon: const Icon(Icons.remove_circle_outline, size: 17),
+            label: const Text(
+              'Catat Biaya',
+              style: TextStyle(fontSize: 12),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.green.shade700,
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+            ),
+            onPressed: () => onNavigateTab(2),
+            icon: const Icon(Icons.agriculture_outlined, size: 17),
+            label: const Text(
+              'Catat Panen',
+              style: TextStyle(fontSize: 12),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.red.shade700,
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+            ),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => PestScreen(appState: appState),
+                ),
+              );
+            },
+            icon: const Icon(Icons.camera_alt_outlined, size: 17),
+            label: const Text(
+              'Foto Hama',
+              style: TextStyle(fontSize: 12),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEmptyFinancePromptCard(BuildContext context) {
+    return Card(
+      color: Colors.blue.shade50,
+      child: ListTile(
+        leading: Icon(Icons.receipt_long, color: Colors.blue.shade800),
+        title: const Text(
+          'Mulai catat biaya kebun Anda',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+        ),
+        subtitle: const Text(
+          'Belum ada transaksi pada siklus aktif ini. Catat biaya bibit, pupuk, atau tenaga kerja agar untung-rugi terhitung otomatis.',
+          style: TextStyle(fontSize: 12),
+        ),
+        trailing: TextButton(
+          onPressed: () => onNavigateTab(2),
+          child: const Text('Catat'),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOverviewSummaryCard(
+    BuildContext context, {
+    required ProfitLossSummary summary,
+    required int activePestCount,
+  }) {
+    final profitColor =
+        summary.netProfit >= 0 ? Colors.green.shade700 : Colors.red.shade700;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Ringkasan Kebun & Keuangan',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                ),
+                TextButton(
+                  onPressed: () => onNavigateTab(2),
+                  child: const Text('Detail'),
+                ),
+              ],
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: _moneyTile(
+                    'Total Biaya',
+                    ReportService.formatRupiah(summary.totalExpense),
+                    Colors.orange.shade800,
+                  ),
+                ),
+                Expanded(
+                  child: _moneyTile(
+                    'Total Pemasukan',
+                    ReportService.formatRupiah(summary.totalIncome),
+                    Colors.blue.shade700,
+                  ),
+                ),
+              ],
+            ),
+            const Divider(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Laba / Rugi Bersih',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                Text(
+                  ReportService.formatRupiah(summary.netProfit),
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                    color: profitColor,
+                  ),
+                ),
+              ],
+            ),
+            const Divider(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                Chip(
+                  avatar: const Icon(Icons.scale_outlined, size: 15),
+                  label: Text(
+                    'Panen: ${summary.totalHarvestKg.toStringAsFixed(0)} kg',
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
+                ),
+                Chip(
+                  avatar: const Icon(Icons.inventory_2_outlined, size: 15),
+                  label: Text(
+                    'Inventaris: ${ReportService.formatRupiah(appState.totalInventoryValue)}',
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
+                ),
+                Chip(
+                  avatar: const Icon(Icons.grass_outlined, size: 15),
+                  label: Text(
+                    'Bibit: ${ReportService.formatRupiah(appState.totalSeedValue)}',
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
+                ),
+                Chip(
+                  avatar: Icon(
+                    Icons.bug_report_outlined,
+                    size: 15,
+                    color: activePestCount > 0 ? Colors.red.shade700 : null,
+                  ),
+                  label: Text(
+                    'Hama aktif: $activePestCount',
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _moneyTile(String label, String value, Color color) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 14,
+            color: color,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBackupStatusCard(BuildContext context) {
+    final lastStr = appState.lastBackupAt.isEmpty
+        ? 'Belum pernah dicadangkan'
+        : DateFormat('dd MMM yyyy, HH:mm')
+            .format(DateTime.parse(appState.lastBackupAt).toLocal());
+    return Card(
+      child: ListTile(
+        leading: Icon(
+          appState.shouldShowBackupReminder
+              ? Icons.cloud_off_outlined
+              : Icons.verified_user_outlined,
+          color: appState.shouldShowBackupReminder
+              ? Colors.orange.shade800
+              : Colors.green.shade700,
+        ),
+        title: const Text(
+          'Status Cadangan Data Lokal',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+        ),
+        subtitle: Text(
+          'Terakhir: $lastStr\nData belum dicadangkan: ${appState.unsavedSinceBackupCount} data',
+          style: const TextStyle(fontSize: 12),
+        ),
+        trailing: TextButton(
+          onPressed: () => onNavigateTab(4),
+          child: const Text('Atur'),
+        ),
+      ),
     );
   }
 
@@ -438,91 +747,6 @@ class DashboardScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildFinanceSummaryCard(
-    BuildContext context,
-    ProfitLossSummary summary,
-  ) {
-    final profitColor =
-        summary.netProfit >= 0 ? Colors.green.shade700 : Colors.red.shade700;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Ringkasan Untung-Rugi Siklus',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                ),
-                TextButton(
-                  onPressed: () => onNavigateTab(2),
-                  child: const Text('Detail'),
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: _moneyTile(
-                    'Modal/Biaya',
-                    ReportService.formatRupiah(summary.totalExpense),
-                    Colors.orange.shade800,
-                  ),
-                ),
-                Expanded(
-                  child: _moneyTile(
-                    'Pemasukan',
-                    ReportService.formatRupiah(summary.totalIncome),
-                    Colors.blue.shade700,
-                  ),
-                ),
-              ],
-            ),
-            const Divider(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Untung / Rugi Bersih',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                Text(
-                  ReportService.formatRupiah(summary.netProfit),
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                    color: profitColor,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _moneyTile(String label, String value, Color color) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 14,
-            color: color,
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _buildUpcomingTasksCard(
     BuildContext context,
     List<ScheduleTask> upcomingTasks,
@@ -548,14 +772,48 @@ class DashboardScreen extends StatelessWidget {
               ],
             ),
             if (upcomingTasks.isEmpty)
-              const Text('Semua jadwal di siklus ini sudah selesai! 🎉')
+              const Text('Semua jadwal di siklus ini sudah selesai!')
             else
               ...upcomingTasks.map(
                 (t) => ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: IconButton(
                     icon: const Icon(Icons.radio_button_unchecked),
-                    onPressed: () => appState.toggleTaskDone(t),
+                    onPressed: () async {
+                      final now = DateTime.now();
+                      final today = DateTime(now.year, now.month, now.day);
+                      final planned = DateTime(
+                        t.dueDate.year,
+                        t.dueDate.month,
+                        t.dueDate.day,
+                      );
+                      if (today.isBefore(planned)) {
+                        final ok = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('Konfirmasi Selesai Lebih Awal'),
+                            content: Text(
+                              'Kegiatan ini dijadwalkan tanggal ${DateFormat('dd/MM/yyyy').format(t.dueDate)}. Tetap tandai selesai?',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx, false),
+                                child: const Text('Batal'),
+                              ),
+                              FilledButton(
+                                onPressed: () => Navigator.pop(ctx, true),
+                                child: const Text('Ya, Tandai Selesai'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (ok != true) return;
+                      }
+                      await appState.toggleTaskDone(
+                        t,
+                        completedAt: DateTime.now(),
+                      );
+                    },
                   ),
                   title: Text(
                     t.title,

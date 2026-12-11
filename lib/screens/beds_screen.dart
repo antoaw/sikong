@@ -373,8 +373,64 @@ class _BedsScreenState extends State<BedsScreen> {
             ),
           ),
         ),
-        if (harvested.isNotEmpty) ...[
+        if (harvested.length < 2)
+          Card(
+            color: Colors.amber.shade50,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Text(
+                harvested.isEmpty
+                    ? 'Belum ada data panen bedengan. Catat hasil panen minimal 2 bedengan untuk melihat perbandingan antar bedengan.'
+                    : 'Baru 1 bedengan yang punya data panen (${harvested.first.bedName}). Catat hasil panen minimal 1 bedengan lagi agar perbandingan antar bedengan tampil lengkap.',
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+          )
+        else ...[
           const SizedBox(height: 12),
+          if (report.highestProfitBed != null)
+            Card(
+              color: Colors.green.shade100,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.emoji_events, color: Colors.green.shade900),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'Bedengan Terbaik Saat Ini',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '${report.highestProfitBed!.bedName} (${report.highestProfitBed!.seedVariety} - ${report.highestProfitBed!.fertilizerType.split('(').first.trim()})',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Alasan: Menghasilkan ${report.highestProfitBed!.kgPerPlant.toStringAsFixed(2)} kg/pokok '
+                      'dengan biaya ${ReportService.formatRupiah(report.highestProfitBed!.costPerKg)}/kg '
+                      'dan laba bersih tertinggi ${ReportService.formatRupiah(report.highestProfitBed!.netProfitPerPlant)}/pokok.',
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(height: 10),
           Row(
             children: [
               if (report.highestYieldBed != null)
@@ -698,11 +754,26 @@ class _BedsScreenState extends State<BedsScreen> {
         .map((s) => s.seedType)
         .toSet()
         .toList();
+    String? nameErr;
+    String? countErr;
+    String? costErr;
+    String? harvestErr;
 
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
+          final currentCount = int.tryParse(countCtrl.text.trim()) ?? 0;
+          final stockCheck = widget.appState.checkSeedStockForBed(
+            cycleId: cycle.id,
+            newPlantCount: currentCount > 0 ? currentCount : 0,
+            editingBedId: existing?.id,
+          );
+          final cycleTxs = widget.appState
+              .transactionsForCycle(cycle.id)
+              .where((t) => !t.isIncome)
+              .toList();
+
           return AlertDialog(
             title: Text(
               focusHarvest
@@ -714,37 +785,62 @@ class _BedsScreenState extends State<BedsScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: TextField(
-                          controller: nameCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Nama Bedengan',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 2,
-                        child: TextField(
-                          controller: countCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Jml Pokok',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                    ],
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: InputDecoration(
+                      labelText: 'Nama Bedengan',
+                      errorText: nameErr,
+                      errorMaxLines: 2,
+                      border: const OutlineInputBorder(),
+                    ),
                   ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: countCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: 'Jumlah Pokok di Bedengan Ini',
+                      errorText: countErr,
+                      errorMaxLines: 2,
+                      border: const OutlineInputBorder(),
+                    ),
+                    onChanged: (_) => setDialogState(() {}),
+                  ),
+                  if (stockCheck.shortage > 0) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.amber.shade50,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.amber.shade400),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.warning_amber_rounded,
+                            color: Colors.orange.shade800,
+                            size: 18,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Stok bibit ${stockCheck.stock}, kebutuhan bedengan ${stockCheck.totalNeeded}. '
+                              'Kurang ${stockCheck.shortage} stek. (Tetap bisa disimpan)',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   TextField(
                     controller: varietyCtrl,
                     decoration: const InputDecoration(
-                      labelText: 'Jenis / Nama Bibit (mis. Bibit A)',
+                      labelText: 'Jenis / Nama Bibit',
+                      hintText: 'mis. Bibit A / Singkong Mentega',
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -789,7 +885,8 @@ class _BedsScreenState extends State<BedsScreen> {
                   TextField(
                     controller: fertDetailCtrl,
                     decoration: const InputDecoration(
-                      labelText: 'Detail Pupuk & Dosis (mis. Kompos 2 karung)',
+                      labelText: 'Detail Pupuk & Dosis',
+                      hintText: 'mis. Kompos 2 karung',
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -798,12 +895,131 @@ class _BedsScreenState extends State<BedsScreen> {
                     controller: costCtrl,
                     keyboardType: TextInputType.number,
                     inputFormatters: [RupiahInputFormatter()],
-                    decoration: const InputDecoration(
-                      labelText: 'Biaya Pupuk / Perlakuan Bedengan (Rp)',
+                    decoration: InputDecoration(
+                      labelText: 'Biaya Pupuk & Bibit Bedengan (Rp)',
                       prefixText: 'Rp ',
-                      helperText: 'Isi 0 jika tanpa pupuk',
-                      border: OutlineInputBorder(),
+                      helperText: 'Isi 0 jika tanpa biaya tambahan',
+                      helperMaxLines: 2,
+                      errorText: costErr,
+                      errorMaxLines: 2,
+                      border: const OutlineInputBorder(),
                     ),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      ActionChip(
+                        avatar: const Icon(Icons.auto_fix_high, size: 15),
+                        label: const Text(
+                          'Hitung dari Stok Bibit',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                        onPressed: () {
+                          final matchSeed = widget.appState.seedStocks
+                              .where(
+                                (s) =>
+                                    s.seedType.toLowerCase() ==
+                                    varietyCtrl.text.trim().toLowerCase(),
+                              )
+                              .toList();
+                          final seedUnitPrice = matchSeed.isNotEmpty
+                              ? matchSeed.first.priceIdr
+                              : (widget.appState.totalSeedQuantity > 0
+                                  ? widget.appState.totalSeedValue /
+                                      widget.appState.totalSeedQuantity
+                                  : 0.0);
+                          final estSeedCost =
+                              (currentCount > 0 ? currentCount : 100) *
+                                  seedUnitPrice;
+                          setDialogState(() {
+                            costCtrl.text = RupiahInputFormatter.formatDigits(
+                              estSeedCost.round().toString(),
+                            );
+                          });
+                        },
+                      ),
+                      if (cycleTxs.isNotEmpty)
+                        ActionChip(
+                          avatar: const Icon(Icons.account_balance_wallet,
+                              size: 15),
+                          label: const Text(
+                            'Ambil dari Keuangan',
+                            style: TextStyle(fontSize: 11),
+                          ),
+                          onPressed: () async {
+                            final pickedCost = await showDialog<double>(
+                              context: ctx,
+                              builder: (pCtx) {
+                                final totalCycleCost = cycleTxs.fold<double>(
+                                  0,
+                                  (s, t) => s + t.amountIdr,
+                                );
+                                final totalBedCount =
+                                    widget.appState.bedsForCycle(cycle.id).length +
+                                        (existing == null ? 1 : 0);
+                                final avgShare = totalBedCount > 0
+                                    ? totalCycleCost / totalBedCount
+                                    : totalCycleCost;
+                                return AlertDialog(
+                                  title: const Text('Ambil Biaya dari Keuangan'),
+                                  content: SingleChildScrollView(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        ListTile(
+                                          dense: true,
+                                          leading: const Icon(Icons.pie_chart),
+                                          title: const Text(
+                                            'Bagi rata biaya siklus ini',
+                                          ),
+                                          subtitle: Text(
+                                            '${ReportService.formatRupiah(avgShare)} / bedengan',
+                                          ),
+                                          onTap: () =>
+                                              Navigator.pop(pCtx, avgShare),
+                                        ),
+                                        const Divider(),
+                                        ...cycleTxs.map(
+                                          (t) => ListTile(
+                                            dense: true,
+                                            title: Text(t.category),
+                                            subtitle: Text(
+                                              t.note.isEmpty
+                                                  ? DateFormat('dd MMM yyyy')
+                                                      .format(t.txDate)
+                                                  : t.note,
+                                            ),
+                                            trailing: Text(
+                                              ReportService.formatRupiah(
+                                                t.amountIdr,
+                                              ),
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                            onTap: () =>
+                                                Navigator.pop(pCtx, t.amountIdr),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            );
+                            if (pickedCost != null) {
+                              setDialogState(() {
+                                costCtrl.text =
+                                    RupiahInputFormatter.formatDigits(
+                                  pickedCost.round().toString(),
+                                );
+                              });
+                            }
+                          },
+                        ),
+                    ],
                   ),
                   const SizedBox(height: 6),
                   ListTile(
@@ -898,6 +1114,13 @@ class _BedsScreenState extends State<BedsScreen> {
                       border: OutlineInputBorder(),
                     ),
                   ),
+                  if (harvestErr != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      harvestErr!,
+                      style: TextStyle(color: Colors.red.shade700, fontSize: 12),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -909,17 +1132,48 @@ class _BedsScreenState extends State<BedsScreen> {
               FilledButton(
                 onPressed: () async {
                   final bName = nameCtrl.text.trim();
-                  if (bName.isEmpty) return;
-                  final plantCount = int.tryParse(countCtrl.text.trim()) ?? 100;
+                  final plantCount = int.tryParse(countCtrl.text.trim());
                   final cost = RupiahInputFormatter.parse(costCtrl.text);
-                  final harvestKg = double.tryParse(
-                        harvestKgCtrl.text.replaceAll(',', '.'),
-                      ) ??
-                      0;
-                  final harvestedPlants =
-                      int.tryParse(harvestedPlantsCtrl.text.trim()) ?? 0;
+                  final harvestKgText = harvestKgCtrl.text.trim();
+                  final harvestKg = harvestKgText.isEmpty
+                      ? 0.0
+                      : double.tryParse(harvestKgText.replaceAll(',', '.'));
+                  final harvestedPlantsText = harvestedPlantsCtrl.text.trim();
+                  final harvestedPlants = harvestedPlantsText.isEmpty
+                      ? 0
+                      : int.tryParse(harvestedPlantsText);
                   final pricePerKg =
                       RupiahInputFormatter.parse(priceKgCtrl.text);
+
+                  String? nE;
+                  String? cntE;
+                  String? cE;
+                  String? hE;
+                  if (bName.isEmpty) {
+                    nE = 'Nama bedengan wajib diisi.';
+                  }
+                  if (plantCount == null || plantCount <= 0) {
+                    cntE = 'Jumlah pokok wajib diisi minimal 1.';
+                  }
+                  if (cost < 0) {
+                    cE = 'Biaya tidak boleh negatif.';
+                  }
+                  if (harvestKg == null ||
+                      harvestKg < 0 ||
+                      harvestedPlants == null ||
+                      harvestedPlants < 0 ||
+                      pricePerKg < 0) {
+                    hE = 'Angka panen & harga tidak boleh negatif atau tidak valid.';
+                  }
+                  if (nE != null || cntE != null || cE != null || hE != null) {
+                    setDialogState(() {
+                      nameErr = nE;
+                      countErr = cntE;
+                      costErr = cE;
+                      harvestErr = hE;
+                    });
+                    return;
+                  }
 
                   final savedPhotos =
                       await BackupService.persistPhotoAttachments(
@@ -932,7 +1186,7 @@ class _BedsScreenState extends State<BedsScreen> {
                     existingId: existing?.id,
                     cycleId: cycle.id,
                     bedName: bName,
-                    plantCount: plantCount <= 0 ? 1 : plantCount,
+                    plantCount: plantCount!,
                     seedVariety: varietyCtrl.text.isEmpty
                         ? 'Lokal'
                         : varietyCtrl.text,
@@ -940,8 +1194,8 @@ class _BedsScreenState extends State<BedsScreen> {
                     fertilizerDetail: fertDetailCtrl.text,
                     treatmentCostIdr: cost,
                     plantedDate: plantedDate,
-                    harvestedPlants: harvestedPlants,
-                    harvestKg: harvestKg < 0 ? 0 : harvestKg,
+                    harvestedPlants: harvestedPlants!,
+                    harvestKg: harvestKg!,
                     harvestPricePerKg: pricePerKg <= 0 ? 1800 : pricePerKg,
                     qualityNote: qualityCtrl.text,
                     photoPath:
@@ -950,6 +1204,18 @@ class _BedsScreenState extends State<BedsScreen> {
                     note: noteCtrl.text,
                   );
                   if (ctx.mounted) Navigator.pop(ctx);
+                  if (stockCheck.shortage > 0 && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        backgroundColor: Colors.orange.shade800,
+                        content: Text(
+                          'Pengingat stok: Stok bibit ${stockCheck.stock}, '
+                          'kebutuhan bedengan ${stockCheck.totalNeeded}. '
+                          'Kurang ${stockCheck.shortage} stek.',
+                        ),
+                      ),
+                    );
+                  }
                 },
                 child: Text(isEdit ? 'Simpan' : 'Tambah'),
               ),

@@ -21,7 +21,15 @@ class _BusinessScreenState extends State<BusinessScreen> {
   final _rawPriceCtrl = TextEditingController(text: '1.800');
   final _chipsYieldCtrl = TextEditingController(text: '32');
   final _chipsPriceCtrl = TextEditingController(text: '28.000');
-  final _chipsCostCtrl = TextEditingController(text: '2.800');
+  final _chipsLaborCtrl = TextEditingController(text: '1.200');
+  final _chipsOilCtrl = TextEditingController(text: '1.500');
+  final _chipsPackCtrl = TextEditingController(text: '700');
+  final _chipsFuelCtrl = TextEditingController(text: '500');
+  final _chipsPermitCtrl = TextEditingController(text: '150.000');
+  final _unsoldRiskCtrl = TextEditingController(text: '10');
+  final _ownDaysChipsCtrl = TextEditingController(text: '8');
+  final _ownWageCtrl = TextEditingController(text: '100.000');
+  final _feedYieldCtrl = TextEditingController(text: '85');
   final _feedValueCtrl = TextEditingController(text: '2.600');
   final _feedCostCtrl = TextEditingController(text: '450');
 
@@ -38,7 +46,15 @@ class _BusinessScreenState extends State<BusinessScreen> {
     _rawPriceCtrl.dispose();
     _chipsYieldCtrl.dispose();
     _chipsPriceCtrl.dispose();
-    _chipsCostCtrl.dispose();
+    _chipsLaborCtrl.dispose();
+    _chipsOilCtrl.dispose();
+    _chipsPackCtrl.dispose();
+    _chipsFuelCtrl.dispose();
+    _chipsPermitCtrl.dispose();
+    _unsoldRiskCtrl.dispose();
+    _ownDaysChipsCtrl.dispose();
+    _ownWageCtrl.dispose();
+    _feedYieldCtrl.dispose();
     _feedValueCtrl.dispose();
     _feedCostCtrl.dispose();
     super.dispose();
@@ -86,7 +102,18 @@ class _BusinessScreenState extends State<BusinessScreen> {
     final chipsYield =
         double.tryParse(_chipsYieldCtrl.text.replaceAll(',', '.')) ?? 32;
     final chipsPrice = RupiahInputFormatter.parse(_chipsPriceCtrl.text);
-    final chipsCost = RupiahInputFormatter.parse(_chipsCostCtrl.text);
+    final chipsLabor = RupiahInputFormatter.parse(_chipsLaborCtrl.text);
+    final chipsOil = RupiahInputFormatter.parse(_chipsOilCtrl.text);
+    final chipsPack = RupiahInputFormatter.parse(_chipsPackCtrl.text);
+    final chipsFuel = RupiahInputFormatter.parse(_chipsFuelCtrl.text);
+    final chipsPermit = RupiahInputFormatter.parse(_chipsPermitCtrl.text);
+    final unsoldRisk =
+        double.tryParse(_unsoldRiskCtrl.text.replaceAll(',', '.')) ?? 10;
+    final ownDaysChips =
+        double.tryParse(_ownDaysChipsCtrl.text.replaceAll(',', '.')) ?? 8;
+    final ownWage = RupiahInputFormatter.parse(_ownWageCtrl.text);
+    final feedYield =
+        double.tryParse(_feedYieldCtrl.text.replaceAll(',', '.')) ?? 85;
     final feedVal = RupiahInputFormatter.parse(_feedValueCtrl.text);
     final feedCost = RupiahInputFormatter.parse(_feedCostCtrl.text);
 
@@ -95,7 +122,15 @@ class _BusinessScreenState extends State<BusinessScreen> {
       rawPricePerKg: rawPrice,
       chipsYieldPercent: chipsYield,
       chipsPricePerKg: chipsPrice,
-      chipsProcessCostPerFreshKg: chipsCost,
+      chipsLaborCostPerFreshKg: chipsLabor,
+      chipsCookingOilCostPerFreshKg: chipsOil,
+      chipsPackagingCostPerFreshKg: chipsPack,
+      chipsFuelCostPerFreshKg: chipsFuel,
+      chipsPermitCostTotal: chipsPermit,
+      unsoldRiskPercent: unsoldRisk,
+      ownWorkDaysChips: ownDaysChips,
+      ownDailyWageIdr: ownWage,
+      feedYieldPercent: feedYield,
       feedValuePerKg: feedVal,
       feedProcessCostPerFreshKg: feedCost,
     );
@@ -111,7 +146,7 @@ class _BusinessScreenState extends State<BusinessScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'REKOMENDASI PALING MENGUNTUNGKAN',
+                  'LABA TERTINGGI MENURUT SIMULASI',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
@@ -129,14 +164,43 @@ class _BusinessScreenState extends State<BusinessScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Estimasi laba bersih: ${ReportService.formatRupiah(result.bestScenario.netProfit)} '
-                  '(${ReportService.formatRupiah(result.bestScenario.profitPerFreshKg)}/kg umbi segar)',
+                  'Laba bersih (setelah tenaga sendiri): '
+                  '${ReportService.formatRupiah(result.bestScenario.netProfit)} '
+                  '(${ReportService.formatRupiah(result.bestScenario.profitPerWorkHour)}/jam kerja)',
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ],
             ),
           ),
         ),
+        if (result.showChipsRiskWarning) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.amber.shade50,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.orange.shade400),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.warning_amber_rounded,
+                    color: Colors.orange.shade800),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    result.chipsRiskWarning,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
         Card(
           child: Padding(
@@ -145,7 +209,7 @@ class _BusinessScreenState extends State<BusinessScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Parameter Simulasi',
+                  'Parameter Simulasi & Risiko Pasar',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                 ),
                 const SizedBox(height: 10),
@@ -156,45 +220,86 @@ class _BusinessScreenState extends State<BusinessScreen> {
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: _rupiahField(_rawPriceCtrl, 'Harga Mentah (Rp/kg)'),
+                      child: _rupiahField(_rawPriceCtrl, 'Harga Mentah/kg'),
                     ),
                   ],
                 ),
                 const SizedBox(height: 10),
                 Row(
                   children: [
+                    Expanded(
+                      child: _numField(_unsoldRiskCtrl, 'Risiko Tak Laku (%)'),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _rupiahField(_ownWageCtrl, 'Upah Sendiri/Hari'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _numField(_ownDaysChipsCtrl, 'Hari Kerja Sendiri'),
+                    ),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: _numField(_chipsYieldCtrl, 'Rendemen Keripik (%)'),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _rupiahField(
-                        _chipsPriceCtrl,
-                        'Harga Keripik (Rp/kg)',
-                      ),
-                    ),
                   ],
                 ),
                 const SizedBox(height: 10),
-                _rupiahField(
-                  _chipsCostCtrl,
-                  'Biaya Olah Keripik (Rp / kg umbi segar)',
+                _rupiahField(_chipsPriceCtrl, 'Harga Jual Keripik (Rp/kg)'),
+                const Divider(height: 20),
+                const Text(
+                  'Komponen Biaya Olahan Keripik:',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(
-                      child: _rupiahField(_feedValueCtrl, 'Nilai Silase (Rp/kg)'),
+                      child: _rupiahField(_chipsLaborCtrl, 'Upah Kupas/Goreng'),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: _rupiahField(
-                        _feedCostCtrl,
-                        'Biaya Fermentasi (Rp/kg)',
-                      ),
+                      child: _rupiahField(_chipsOilCtrl, 'Minyak Goreng/kg'),
                     ),
                   ],
                 ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _rupiahField(_chipsPackCtrl, 'Kemasan/kg'),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _rupiahField(_chipsFuelCtrl, 'Bahan Bakar/kg'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                _rupiahField(_chipsPermitCtrl, 'Biaya Perizinan / PIRT (Total)'),
+                const Divider(height: 20),
+                const Text(
+                  'Parameter Pakan Ternak / Silase:',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _numField(_feedYieldCtrl, 'Rendemen Pakan (%)'),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _rupiahField(_feedValueCtrl, 'Nilai Silase/kg'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                _rupiahField(_feedCostCtrl, 'Biaya Fermentasi / Jemur (Rp/kg)'),
               ],
             ),
           ),
@@ -202,9 +307,39 @@ class _BusinessScreenState extends State<BusinessScreen> {
         const SizedBox(height: 12),
         _scenarioCard(result.rawSale, Icons.local_shipping_outlined, Colors.blue),
         const SizedBox(height: 10),
-        _scenarioCard(result.chipsSale, Icons.bakery_dining_outlined, Colors.orange),
+        _scenarioCard(
+          result.chipsSale,
+          Icons.bakery_dining_outlined,
+          Colors.orange,
+        ),
         const SizedBox(height: 10),
         _scenarioCard(result.feedSilage, Icons.pets_outlined, Colors.teal),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.red.shade50,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.red.shade300),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.health_and_safety, color: Colors.red.shade700),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  result.hcnSafetyWarning,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.red.shade900,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: 24),
       ],
     );
@@ -261,19 +396,35 @@ class _BusinessScreenState extends State<BusinessScreen> {
               ],
             ),
             const Divider(height: 16),
-            _sRow('Output Produk', '${s.outputKg.toStringAsFixed(0)} kg'),
+            _sRow(
+              'Output / Terjual',
+              '${s.outputKg.toStringAsFixed(0)} kg / ${s.soldOutputKg.toStringAsFixed(0)} kg',
+            ),
             _sRow('Omzet Kotor', ReportService.formatRupiah(s.grossRevenue)),
             _sRow(
-              'Biaya Proses / Panen',
+              'Biaya Proses / Bahan',
               ReportService.formatRupiah(s.processingCost),
             ),
             _sRow(
-              'Estimasi Laba Bersih',
+              'Laba Sebelum Tenaga Sendiri',
+              ReportService.formatRupiah(s.netProfitBeforeOwnLabor),
+            ),
+            _sRow(
+              'Nilai Tenaga Sendiri (${s.workHours.toStringAsFixed(0)} jam)',
+              '-${ReportService.formatRupiah(s.ownLaborValue)}',
+            ),
+            _sRow(
+              'Laba Bersih (Setelah Tenaga)',
               ReportService.formatRupiah(s.netProfit),
               bold: true,
               color: s.netProfit >= 0
                   ? Colors.green.shade800
                   : Colors.red.shade700,
+            ),
+            _sRow(
+              'Laba per Jam Kerja',
+              '${ReportService.formatRupiah(s.profitPerWorkHour)}/jam',
+              bold: true,
             ),
             const SizedBox(height: 4),
             Text(

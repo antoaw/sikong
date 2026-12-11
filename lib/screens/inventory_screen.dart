@@ -339,6 +339,9 @@ class InventoryScreen extends StatelessWidget {
             : _conditions.first;
     List<PhotoAttachment> tempPhotos =
         List<PhotoAttachment>.of(existing?.allPhotos ?? const []);
+    String? nameErr;
+    String? priceErr;
+    String? qtyErr;
 
     await showDialog<void>(
       context: context,
@@ -355,51 +358,54 @@ class InventoryScreen extends StatelessWidget {
                 children: [
                   TextField(
                     controller: nameCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Nama Barang (mis. Cangkul / Sprayer)',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: 'Nama Barang',
+                      hintText: 'mis. Cangkul / Sprayer 16L',
+                      errorText: nameErr,
+                      errorMaxLines: 2,
+                      border: const OutlineInputBorder(),
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: TextField(
-                          controller: priceCtrl,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [RupiahInputFormatter()],
-                          decoration: const InputDecoration(
-                            labelText: 'Harga Satuan (Rp)',
-                            prefixText: 'Rp ',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 2,
-                        child: TextField(
-                          controller: qtyCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Jumlah',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                    ],
+                  TextField(
+                    controller: priceCtrl,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [RupiahInputFormatter()],
+                    decoration: InputDecoration(
+                      labelText: 'Harga Satuan (Rp)',
+                      prefixText: 'Rp ',
+                      errorText: priceErr,
+                      errorMaxLines: 2,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: qtyCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: 'Jumlah Unit',
+                      errorText: qtyErr,
+                      errorMaxLines: 2,
+                      border: const OutlineInputBorder(),
+                    ),
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
                     key: ValueKey(condition),
                     initialValue: condition,
+                    isExpanded: true,
                     decoration: const InputDecoration(
                       labelText: 'Kondisi Barang',
                       border: OutlineInputBorder(),
                     ),
                     items: _conditions
-                        .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                        .map(
+                          (c) => DropdownMenuItem(
+                            value: c,
+                            child: Text(c, overflow: TextOverflow.ellipsis),
+                          ),
+                        )
                         .toList(),
                     onChanged: (v) {
                       if (v != null) setDialogState(() => condition = v);
@@ -438,9 +444,30 @@ class InventoryScreen extends StatelessWidget {
               FilledButton(
                 onPressed: () async {
                   final name = nameCtrl.text.trim();
-                  if (name.isEmpty) return;
-                  final price = RupiahInputFormatter.parse(priceCtrl.text);
-                  final qty = int.tryParse(qtyCtrl.text.trim()) ?? 1;
+                  final rawPrice = priceCtrl.text.trim();
+                  final price = RupiahInputFormatter.parse(rawPrice);
+                  final qty = int.tryParse(qtyCtrl.text.trim());
+
+                  String? nE;
+                  String? pE;
+                  String? qE;
+                  if (name.isEmpty) {
+                    nE = 'Nama barang wajib diisi.';
+                  }
+                  if (rawPrice.isEmpty || price < 0) {
+                    pE = 'Harga wajib diisi dan tidak boleh negatif.';
+                  }
+                  if (qty == null || qty <= 0) {
+                    qE = 'Jumlah barang wajib diisi minimal 1.';
+                  }
+                  if (nE != null || pE != null || qE != null) {
+                    setDialogState(() {
+                      nameErr = nE;
+                      priceErr = pE;
+                      qtyErr = qE;
+                    });
+                    return;
+                  }
 
                   final savedPhotos =
                       await BackupService.persistPhotoAttachments(
@@ -452,8 +479,8 @@ class InventoryScreen extends StatelessWidget {
                   await appState.saveInventoryItem(
                     existingId: existing?.id,
                     name: name,
-                    priceIdr: price < 0 ? 0 : price,
-                    quantity: qty <= 0 ? 1 : qty,
+                    priceIdr: price,
+                    quantity: qty!,
                     condition: condition,
                     note: noteCtrl.text,
                     photoPath:

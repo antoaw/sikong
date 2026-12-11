@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
+import '../config/app_config.dart';
 import '../services/backup_service.dart';
 import '../services/export_service.dart';
 import '../services/notification_service.dart';
 import '../services/report_service.dart';
+import '../services/zip_backup_service.dart';
 import '../state/app_state.dart';
 import '../widgets/photo_gallery_widgets.dart';
 
@@ -27,15 +29,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _landCtrl = TextEditingController();
   final _usernameCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
+  final _pplNameCtrl = TextEditingController();
+  final _pplPhoneCtrl = TextEditingController();
   final _supabaseUrlCtrl = TextEditingController();
   final _supabaseKeyCtrl = TextEditingController();
   final _picker = ImagePicker();
 
   String _timezone = 'Asia/Makassar';
   bool _requireLogin = false;
+  bool _allowCellularPhotos = false;
   bool _obscurePass = true;
   bool _obscureKey = true;
   String? _photoPath;
+  String? _landErr;
   bool _loaded = false;
   bool _exporting = false;
   bool _syncing = false;
@@ -48,6 +54,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _landCtrl.dispose();
     _usernameCtrl.dispose();
     _passwordCtrl.dispose();
+    _pplNameCtrl.dispose();
+    _pplPhoneCtrl.dispose();
     _supabaseUrlCtrl.dispose();
     _supabaseKeyCtrl.dispose();
     super.dispose();
@@ -65,8 +73,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _timezone = f.timezone;
     _requireLogin = f.requireLogin;
     _photoPath = f.photoPath;
+    _pplNameCtrl.text = widget.appState.pplName;
+    _pplPhoneCtrl.text = widget.appState.pplPhone;
     _supabaseUrlCtrl.text = widget.appState.supabaseUrl;
     _supabaseKeyCtrl.text = widget.appState.supabaseAnonKey;
+    _allowCellularPhotos = widget.appState.syncAllowCellularPhotos;
   }
 
   Future<void> _pickProfilePhoto(ImageSource source) async {
@@ -97,7 +108,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _saveProfile({bool silent = false}) async {
-    final land = double.tryParse(_landCtrl.text.replaceAll(',', '.')) ?? 0.5;
+    final land = double.tryParse(_landCtrl.text.trim().replaceAll(',', '.'));
+    if (land == null || land <= 0) {
+      setState(() => _landErr = 'Luas tanah wajib diisi dan lebih dari 0 ha.');
+      return;
+    }
+    setState(() => _landErr = null);
+
     final currentHasPass =
         (widget.appState.farmer?.passwordHash.isNotEmpty ?? false);
     final newPass = _passwordCtrl.text.trim();
@@ -118,25 +135,99 @@ class _ProfileScreenState extends State<ProfileScreen> {
       farmerGroup: _groupCtrl.text,
       village: _villageCtrl.text,
       timezone: _timezone,
-      totalLandHa: land < 0 ? 0 : land,
+      totalLandHa: land,
       photoPath: _photoPath,
       username: _usernameCtrl.text,
       newPassword: newPass.isEmpty ? null : newPass,
       requireLogin: _requireLogin,
     );
 
+    await widget.appState.savePplContact(
+      name: _pplNameCtrl.text,
+      phone: _pplPhoneCtrl.text,
+    );
+
     if (!mounted) return;
     _passwordCtrl.clear();
     if (!silent) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Profil & pengaturan akun tersimpan!')),
+        const SnackBar(content: Text('Profil, kontak PPL & akun tersimpan!')),
       );
     }
+  }
+
+  Future<({bool includePhotos, String quality})?> _askPdfOptions() async {
+    bool includePhotos = true;
+    String quality = 'hemat';
+    return showDialog<({bool includePhotos, String quality})>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Opsi Ekspor Laporan PDF'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Sertakan foto dokumentasi'),
+                subtitle: const Text(
+                  'Maksimal 6 foto per halaman dengan keterangan jelas',
+                  style: TextStyle(fontSize: 12),
+                ),
+                value: includePhotos,
+                onChanged: (v) => setDialogState(() => includePhotos = v),
+              ),
+              if (includePhotos) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'Kualitas Foto:',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('Hemat (Ringan WA)'),
+                      selected: quality == 'hemat',
+                      onSelected: (_) => setDialogState(() => quality = 'hemat'),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Standar (Lebih Tajam)'),
+                      selected: quality == 'standar',
+                      onSelected: (_) =>
+                          setDialogState(() => quality = 'standar'),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(
+                ctx,
+                (includePhotos: includePhotos, quality: quality),
+              ),
+              child: const Text('Buat PDF'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _exportFullPdf() async {
     final farmer = widget.appState.farmer;
     if (farmer == null) return;
+    final opts = await _askPdfOptions();
+    if (opts == null) return;
+
     setState(() => _exporting = true);
     try {
       final bytes = await ExportService.generateFullReportPdf(
@@ -149,15 +240,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
         pestLogs: widget.appState.pestLogs,
         beds: widget.appState.beds,
         activityLogs: widget.appState.activityLogs,
+        includePhotos: opts.includePhotos,
+        photoQuality: opts.quality,
       );
       await widget.appState.logActivity(
         category: 'sistem',
         action: 'ekspor',
         title: 'Ekspor Laporan Lengkap PDF',
       );
-      final tag = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
+      final filename = ExportService.buildReportFileName('pdf');
       await BackupService.shareBinaryFile(
-        filename: 'SiKong_Laporan_Lengkap_$tag.pdf',
+        filename: filename,
         bytes: bytes,
         mimeType: 'application/pdf',
         message: 'Laporan Akhir Menyeluruh SiKong — ${farmer.name}',
@@ -188,9 +281,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         action: 'ekspor',
         title: 'Ekspor Laporan Lengkap Excel (.xlsx)',
       );
-      final tag = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
+      final filename = ExportService.buildReportFileName('xlsx');
       await BackupService.shareBinaryFile(
-        filename: 'SiKong_Laporan_Lengkap_$tag.xlsx',
+        filename: filename,
         bytes: bytes,
         mimeType:
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -201,125 +294,343 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  Future<void> _backupJsonAndSnapshot() async {
-    final json = await widget.appState.exportBackupJson();
-    final tag = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
-    final filename = 'sikong_backup_$tag.json';
-    await BackupService.saveLocalBackupSnapshot(
-      filename: filename,
-      jsonContent: json,
-    );
-    await BackupService.shareFileContent(
-      filename: filename,
-      content: json,
-      message:
-          'Backup lengkap SiKong ($tag). File juga otomatis tersimpan lokal untuk Restore 1 klik.',
-    );
+  Future<void> _backupZipNow() async {
+    setState(() => _exporting = true);
+    try {
+      final res = await widget.appState.createFullZipBackup();
+      await BackupService.shareBinaryFile(
+        filename: res.filename,
+        bytes: res.bytes,
+        mimeType: 'application/zip',
+        message:
+            'Cadangan Data & Foto SiKong (${res.filename}). Simpan ke WhatsApp, Google Drive, atau penyimpanan HP.',
+      );
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
   }
 
-  Future<void> _showRestoreDialog() async {
-    final snapshots = await BackupService.listLocalBackupSnapshots();
-    if (!mounted) return;
-    final pasteCtrl = TextEditingController();
+  Future<void> _confirmAndRestoreZipFile(File file) async {
+    try {
+      final bytes = await file.readAsBytes();
+      final summary = ZipBackupService.inspectZipBackupBytes(bytes);
+      if (!mounted) return;
 
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Restore / Pulihkan Backup JSON'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (snapshots.isNotEmpty) ...[
-                const Text(
-                  'Snapshot Backup Tersimpan di HP:',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                ),
-                const SizedBox(height: 6),
-                ...snapshots.take(5).map((file) {
-                  final name = p.basename(file.path);
-                  return ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.history, size: 20),
-                    title: Text(name, style: const TextStyle(fontSize: 12)),
-                    trailing: TextButton(
-                      onPressed: () async {
-                        try {
-                          final content = await file.readAsString();
-                          final count =
-                              await widget.appState.restoreBackupJson(content);
-                          if (ctx.mounted) Navigator.pop(ctx);
-                          if (!mounted) return;
-                          setState(() => _loaded = false);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                'Berhasil memulihkan $count data dari $name!',
-                              ),
-                            ),
-                          );
-                        } catch (e) {
-                          if (!mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Gagal restore: $e')),
-                          );
-                        }
-                      },
-                      child: const Text('Pulihkan'),
+      bool overwriteMode = false;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            title: const Text('Konfirmasi Pulihkan Cadangan'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'File: ${p.basename(file.path)}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
                     ),
-                  );
-                }),
-                const Divider(height: 20),
-              ],
-              const Text(
-                'Atau tempel isi teks Backup JSON (mis. dari WhatsApp / HP lama):',
-                style: TextStyle(fontSize: 12),
+                  ),
+                  Text(
+                    'Versi aplikasi: ${summary.appVersion} (Skema v${summary.schemaVersion})',
+                    style: const TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                  const Divider(height: 16),
+                  Text('- Petak kebun: ${summary.plotCount}'),
+                  Text('- Siklus tanam: ${summary.cycleCount}'),
+                  Text('- Bedengan: ${summary.bedCount}'),
+                  Text('- Transaksi keuangan: ${summary.transactionCount}'),
+                  Text('- Inventaris / Bibit: ${summary.inventoryCount} / ${summary.seedCount}'),
+                  Text('- Catatan hama: ${summary.pestCount}'),
+                  Text('- Foto dokumentasi: ${summary.photoCount} foto'),
+                  const Divider(height: 16),
+                  const Text(
+                    'Pilih cara pemulihan:',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Gabungkan (Aman)'),
+                        selected: !overwriteMode,
+                        onSelected: (_) =>
+                            setDialogState(() => overwriteMode = false),
+                      ),
+                      ChoiceChip(
+                        label: const Text('Timpa Semua Data'),
+                        selected: overwriteMode,
+                        onSelected: (_) =>
+                            setDialogState(() => overwriteMode = true),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    overwriteMode
+                        ? 'Perhatian: Semua data saat ini akan diganti dengan isi file cadangan.'
+                        : 'Data baru dari cadangan akan digabungkan dengan data yang ada.',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: overwriteMode
+                          ? Colors.red.shade700
+                          : Colors.black54,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 6),
-              TextField(
-                controller: pasteCtrl,
-                maxLines: 5,
-                decoration: const InputDecoration(
-                  hintText: '{"app": "SiKong", ...}',
-                  border: OutlineInputBorder(),
-                ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Batal'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(overwriteMode ? 'Ya, Timpa Data' : 'Ya, Gabungkan'),
               ),
             ],
           ),
         ),
+      );
+
+      if (confirmed == true) {
+        final count = await widget.appState.restoreFromZipSummary(
+          summary,
+          overwrite: overwriteMode,
+        );
+        if (!mounted) return;
+        setState(() => _loaded = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Berhasil memulihkan $count data & ${summary.photoCount} foto!',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('File cadangan tidak valid: $e')),
+      );
+    }
+  }
+
+  Future<void> _showRestoreDialog() async {
+    final zipFiles = await ZipBackupService.listAvailableZipBackups();
+    if (!mounted) return;
+    final pasteCtrl = TextEditingController();
+    bool jsonOverwrite = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Pulihkan Data Cadangan'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (zipFiles.isNotEmpty) ...[
+                  const Text(
+                    'File Cadangan .ZIP Ditemukan di HP:',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                  const SizedBox(height: 6),
+                  ...zipFiles.take(8).map((file) {
+                    final name = p.basename(file.path);
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.folder_zip_outlined, size: 20),
+                      title: Text(name, style: const TextStyle(fontSize: 12)),
+                      trailing: TextButton(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _confirmAndRestoreZipFile(file);
+                        },
+                        child: const Text('Pilih'),
+                      ),
+                    );
+                  }),
+                  const Divider(height: 18),
+                ] else
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 10),
+                    child: Text(
+                      'Belum ada file SiKong_Backup_*.zip di folder cadangan/Download HP.',
+                      style: TextStyle(fontSize: 12, color: Colors.black54),
+                    ),
+                  ),
+                const Text(
+                  'Atau tempel teks Cadangan JSON lama:',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: pasteCtrl,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    hintText: '{"app": "SiKong", ...}',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('Gabungkan'),
+                      selected: !jsonOverwrite,
+                      onSelected: (_) =>
+                          setDialogState(() => jsonOverwrite = false),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Timpa'),
+                      selected: jsonOverwrite,
+                      onSelected: (_) =>
+                          setDialogState(() => jsonOverwrite = true),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Tutup'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final raw = pasteCtrl.text.trim();
+                if (raw.isEmpty) return;
+                try {
+                  final count = await widget.appState.restoreBackupJson(
+                    raw,
+                    overwrite: jsonOverwrite,
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (!mounted) return;
+                  setState(() => _loaded = false);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Berhasil memulihkan $count data SiKong!'),
+                    ),
+                  );
+                } catch (e) {
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Format JSON tidak valid: $e')),
+                  );
+                }
+              },
+              child: const Text('Pulihkan Teks JSON'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Konfirmasi ganda sebelum menghapus semua data uji (profil & akun tetap aman).
+  Future<void> _confirmClearTestData() async {
+    final step1 = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Semua Data Uji?'),
+        content: const Text(
+          'Tindakan ini akan menghapus:\n'
+          '- Semua transaksi keuangan\n'
+          '- Semua inventaris & stok bibit\n'
+          '- Semua bedengan & foto kebun\n'
+          '- Semua catatan hama & riwayat aktivitas\n\n'
+          'Data profil petani dan akun login TIDAK ikut terhapus.\n\n'
+          'Sangat disarankan untuk membuat cadangan (.zip) terlebih dahulu!',
+        ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Tutup'),
+            onPressed: () => Navigator.pop(ctx, 'backup'),
+            child: const Text('Cadangkan Dulu'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'cancel'),
+            child: const Text('Batal'),
           ),
           FilledButton(
-            onPressed: () async {
-              final raw = pasteCtrl.text.trim();
-              if (raw.isEmpty) return;
-              try {
-                final count = await widget.appState.restoreBackupJson(raw);
-                if (ctx.mounted) Navigator.pop(ctx);
-                if (!mounted) return;
-                setState(() => _loaded = false);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Berhasil memulihkan $count data SiKong!'),
-                  ),
-                );
-              } catch (e) {
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Format JSON tidak valid: $e')),
-                );
-              }
-            },
-            child: const Text('Pulihkan dari Teks'),
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, 'next'),
+            child: const Text('Lanjut Hapus'),
           ),
         ],
       ),
     );
+
+    if (step1 == 'backup') {
+      await _backupZipNow();
+      return;
+    }
+    if (step1 != 'next' || !mounted) return;
+
+    final confirmCtrl = TextEditingController();
+    final step2 = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final isMatch = confirmCtrl.text.trim().toUpperCase() == 'HAPUS';
+          return AlertDialog(
+            title: const Text('Konfirmasi Terakhir'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Ketik kata HAPUS di bawah ini untuk menghapus seluruh data uji secara permanen:',
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: confirmCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Ketik HAPUS',
+                    border: OutlineInputBorder(),
+                  ),
+                  onChanged: (_) => setDialogState(() {}),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Batal'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: Colors.red),
+                onPressed: isMatch ? () => Navigator.pop(ctx, true) : null,
+                child: const Text('Ya, Hapus Data Uji'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    if (step2 == true) {
+      await widget.appState.clearTestData();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Semua data uji telah dihapus. Profil dan akun login tetap aman.',
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _syncCloudNow() async {
@@ -328,13 +639,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
       await widget.appState.saveCloudConfig(
         url: _supabaseUrlCtrl.text,
         anonKey: _supabaseKeyCtrl.text,
+        allowCellularPhotos: _allowCellularPhotos,
       );
       final res = await widget.appState.syncToCloudNow();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(res.message),
-          backgroundColor: res.success ? Colors.green.shade800 : Colors.red.shade700,
+          backgroundColor:
+              res.success ? Colors.green.shade800 : Colors.red.shade700,
         ),
       );
     } finally {
@@ -350,10 +663,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final hasPhoto =
         !kIsWeb && _photoPath != null && File(_photoPath!).existsSync();
     final hasPassword = farmer?.passwordHash.isNotEmpty ?? false;
+    final lastBackupStr = widget.appState.lastBackupAt.isEmpty
+        ? 'Belum pernah'
+        : DateFormat('dd/MM/yyyy HH:mm')
+            .format(DateTime.parse(widget.appState.lastBackupAt).toLocal());
+    final lastSyncStr = widget.appState.lastSyncedAt.isEmpty
+        ? 'Belum pernah'
+        : DateFormat('dd/MM/yyyy HH:mm')
+            .format(DateTime.parse(widget.appState.lastSyncedAt).toLocal());
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Profil, Laporan & Cloud'),
+        title: const Text('Profil, Laporan & Pengaturan'),
         actions: [
           if (hasPassword)
             IconButton(
@@ -366,7 +687,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // 1. FOTO & DATA DIRI + AKUN LOGIN
+          // 1. FOTO, DATA DIRI, KONTAK PPL & AKUN LOGIN
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -437,7 +758,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 Icons.photo_camera_outlined,
                                 size: 16,
                               ),
-                              label: const Text('Ganti Foto Profil'),
+                              label: const Text('Lihat / Ganti Foto Profil'),
                             ),
                           ],
                         ),
@@ -474,56 +795,77 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _landCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: InputDecoration(
-                            labelText: 'Luas Tanah (ha)',
-                            helperText:
-                                'Total petak: ${widget.appState.totalPlotsAreaHa.toStringAsFixed(2)} ha',
-                            border: const OutlineInputBorder(),
-                          ),
-                        ),
+                  TextField(
+                    controller: _landCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: 'Luas Tanah (ha)',
+                      helperText:
+                          'Total petak tercatat: ${widget.appState.totalPlotsAreaHa.toStringAsFixed(2)} ha',
+                      errorText: _landErr,
+                      errorMaxLines: 2,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey(_timezone),
+                    initialValue: _timezone,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Zona Waktu',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'Asia/Jakarta',
+                        child: Text('WIB (Waktu Indonesia Barat)'),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          key: ValueKey(_timezone),
-                          initialValue: _timezone,
-                          decoration: const InputDecoration(
-                            labelText: 'Zona Waktu',
-                            border: OutlineInputBorder(),
-                          ),
-                          items: const [
-                            DropdownMenuItem(
-                              value: 'Asia/Jakarta',
-                              child: Text('WIB'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'Asia/Makassar',
-                              child: Text('WITA'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'Asia/Jayapura',
-                              child: Text('WIT'),
-                            ),
-                          ],
-                          onChanged: (v) {
-                            if (v != null) setState(() => _timezone = v);
-                          },
-                        ),
+                      DropdownMenuItem(
+                        value: 'Asia/Makassar',
+                        child: Text('WITA (Waktu Indonesia Tengah)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'Asia/Jayapura',
+                        child: Text('WIT (Waktu Indonesia Timur)'),
                       ),
                     ],
+                    onChanged: (v) {
+                      if (v != null) setState(() => _timezone = v);
+                    },
+                  ),
+                  const Divider(height: 22),
+                  const Text(
+                    'Kontak Penyuluh Lapangan (PPL)',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _pplNameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Nama PPL Setempat',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _pplPhoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(
+                      labelText: 'Nomor HP / WhatsApp PPL',
+                      hintText: 'mis. 0812xxxxxxxx',
+                      helperText:
+                          'Dipakai oleh tombol "Hubungi PPL" di menu Hama & Penyakit.',
+                      helperMaxLines: 2,
+                      border: OutlineInputBorder(),
+                    ),
                   ),
                   const Divider(height: 24),
                   const Text(
-                    'Akun Login',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                    'Akun Login (Password Terenkripsi SHA-256)',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5),
                   ),
                   const SizedBox(height: 10),
                   TextField(
@@ -561,7 +903,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     title: const Text('Wajib Login Saat Buka Aplikasi'),
                     subtitle: Text(
                       hasPassword
-                          ? 'Password sudah disetel.'
+                          ? 'Password aman tersimpan dalam bentuk hash.'
                           : 'Setel password dulu untuk mengaktifkan.',
                       style: const TextStyle(fontSize: 12),
                     ),
@@ -572,7 +914,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   FilledButton.icon(
                     onPressed: () => _saveProfile(),
                     icon: const Icon(Icons.save_outlined),
-                    label: const Text('Simpan Data Profil & Akun'),
+                    label: const Text('Simpan Profil, Kontak PPL & Akun'),
                   ),
                 ],
               ),
@@ -635,24 +977,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                   _statRow(
-                    'Total Stok Bibit (${widget.appState.totalSeedQuantity} bibit)',
+                    'Total Stok Bibit (${widget.appState.totalSeedQuantity} stek)',
                     ReportService.formatRupiah(widget.appState.totalSeedValue),
                   ),
                   _statRow(
-                    'Anggota Kelompok Tani',
-                    '${widget.appState.groupMembers.length + 1} petani (${widget.appState.totalGroupAreaHa.toStringAsFixed(2)} ha)',
-                  ),
-                  _statRow(
                     'Bedengan & Riwayat Aktivitas',
-                    '${widget.appState.beds.length} bedengan • ${widget.appState.activityLogs.length} aktivitas',
+                    '${widget.appState.beds.length} bedengan | ${widget.appState.activityLogs.length} aktivitas',
                   ),
                   _statRow(
-                    'Catatan Hama & Foto AI',
+                    'Catatan Hama & Penyakit',
                     '${widget.appState.pestLogs.length} catatan',
                   ),
                   _statRow(
                     'Total Dokumentasi Foto',
-                    '${widget.appState.totalDocumentationPhotos} foto (masuk PDF)',
+                    '${widget.appState.totalDocumentationPhotos} foto',
                   ),
                   const SizedBox(height: 14),
                   if (_exporting)
@@ -678,8 +1016,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       onPressed: _exportFullExcel,
                       icon: const Icon(Icons.table_chart),
-                      label:
-                          const Text('Ekspor Laporan Lengkap ke Excel (.xlsx)'),
+                      label: const Text(
+                        'Ekspor Laporan Lengkap ke Excel (.xlsx)',
+                      ),
                     ),
                   ],
                 ],
@@ -688,7 +1027,69 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           const SizedBox(height: 16),
 
-          // 3. SINKRONISASI CLOUD SUPABASE (V2 READY)
+          // 3. CADANGAN DATA LOKAL (.ZIP DATABASE + FOTO)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.folder_zip, color: Colors.orange.shade800),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'Cadangan & Pemulihan Data Lokal (.ZIP)',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Cadangan terakhir: $lastBackupStr\n'
+                    'Data baru belum dicadangkan: ${widget.appState.unsavedSinceBackupCount} data',
+                    style: const TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Colors.orange.shade800,
+                          ),
+                          onPressed: _exporting ? null : _backupZipNow,
+                          icon: const Icon(Icons.backup_outlined, size: 18),
+                          label: const Text('Cadangkan Data'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _showRestoreDialog,
+                          icon: const Icon(Icons.restore, size: 18),
+                          label: const Text('Pulihkan Data'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Berisi seluruh database + foto dalam 1 file .zip. Kirim ke WhatsApp atau Google Drive agar aman jika HP rusak/hilang.',
+                    style: TextStyle(fontSize: 11, color: Colors.black54),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // 4. SINKRONISASI CLOUD SUPABASE (OFFLINE-FIRST + RLS)
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -710,7 +1111,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       Chip(
                         label: Text(
-                          '${widget.appState.pendingSyncCount} pending',
+                          '${widget.appState.pendingSyncCount} menunggu',
                           style: const TextStyle(fontSize: 11),
                         ),
                       ),
@@ -718,11 +1119,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    widget.appState.lastSyncedAt.isEmpty
-                        ? 'Belum pernah sinkron. Tetap berjalan 100% offline sampai Anda mengisi URL & Key Supabase.'
-                        : 'Sinkron terakhir: ${widget.appState.lastSyncedAt}',
+                    'Terakhir tersinkron: $lastSyncStr',
                     style: const TextStyle(fontSize: 12, color: Colors.black54),
                   ),
+                  if (widget.appState.syncConflictLog.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Log konflik terakhir: ${widget.appState.syncConflictLog.first}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Colors.orange.shade900,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   TextField(
                     controller: _supabaseUrlCtrl,
@@ -750,7 +1161,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Izinkan unggah foto lewat data seluler',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                    subtitle: const Text(
+                      'Foto otomatis dikompres sebelum diunggah. Nonaktif = khusus Wi-Fi.',
+                      style: TextStyle(fontSize: 11),
+                    ),
+                    value: _allowCellularPhotos,
+                    onChanged: (v) => setState(() => _allowCellularPhotos = v),
+                  ),
                   if (_syncing)
                     const Center(child: CircularProgressIndicator())
                   else
@@ -760,11 +1183,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       onPressed: _syncCloudNow,
                       icon: const Icon(Icons.cloud_upload_outlined),
-                      label: const Text('Simpan & Sinkronkan ke Cloud'),
+                      label: const Text('Sinkronkan Sekarang'),
                     ),
                   const SizedBox(height: 6),
                   const Text(
-                    'Panduan: Buat proyek gratis di supabase.com, jalankan file supabase/schema.sql di SQL Editor, lalu tempel URL & Anon Key di atas.',
+                    'Keamanan: URL & Key disimpan lokal (tidak hardcoded). Jalankan docs/supabase_schema.sql di Supabase untuk mengaktifkan tabel + Row Level Security (RLS).',
                     style: TextStyle(fontSize: 11, color: Colors.black54),
                   ),
                 ],
@@ -773,7 +1196,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           const SizedBox(height: 14),
 
-          // 4. BACKUP & RESTORE JSON + NOTIFIKASI
+          // 5. PENGATURAN NOTIFIKASI & HAPUS DATA UJI
           Card(
             child: Padding(
               padding: const EdgeInsets.all(14),
@@ -781,51 +1204,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Text(
-                    'Backup, Restore & Notifikasi HP',
+                    'Pengaturan Aplikasi & Data Uji',
                     style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                   ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _backupJsonAndSnapshot,
-                          icon: const Icon(Icons.backup_outlined, size: 18),
-                          label: const Text('Backup JSON'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _showRestoreDialog,
-                          icon: const Icon(Icons.restore, size: 18),
-                          label: const Text('Restore JSON'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final ok = await NotificationService.instance
-                          .requestPermission();
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            ok
-                                ? 'Izin notifikasi pengingat aktif!'
-                                : 'Aktifkan izin notifikasi di pengaturan HP.',
-                          ),
-                        ),
-                      );
+                  const SizedBox(height: 6),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Pengingat Jadwal Lokal (H-1 & Hari H)'),
+                    subtitle: const Text(
+                      'Berjalan 100% offline tanpa internet.',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    value: widget.appState.notificationsEnabled,
+                    onChanged: (v) async {
+                      if (v) {
+                        await NotificationService.instance.requestPermission();
+                      }
+                      await widget.appState.setNotificationsEnabled(v);
                     },
-                    icon: const Icon(Icons.notifications_active_outlined),
-                    label: const Text('Aktifkan Izin Notifikasi HP'),
                   ),
-                  const SizedBox(height: 8),
+                  const Divider(height: 16),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.red.shade700,
+                      side: BorderSide(color: Colors.red.shade300),
+                    ),
+                    onPressed: _confirmClearTestData,
+                    icon: const Icon(Icons.delete_sweep_outlined),
+                    label: const Text('Hapus Data Uji (Sisakan Profil & Akun)'),
+                  ),
+                  const SizedBox(height: 10),
                   const Text(
-                    'SiKong v1.4.0 • Offline-First + Cloud Ready',
+                    'SiKong v${AppConfig.appVersion} • Offline-First + Cloud Ready',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 11, color: Colors.grey),
                   ),

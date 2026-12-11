@@ -242,6 +242,9 @@ class SeedsScreen extends StatelessWidget {
         (existing != null && _conditions.contains(existing.condition))
             ? existing.condition
             : _conditions.first;
+    String? typeErr;
+    String? qtyErr;
+    String? priceErr;
 
     await showDialog<void>(
       context: context,
@@ -252,47 +255,49 @@ class SeedsScreen extends StatelessWidget {
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   TextField(
                     controller: typeCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Jenis Bibit (mis. Singkong Mentega / UJ-5)',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: 'Jenis Bibit',
+                      hintText: 'mis. Singkong Mentega / UJ-5',
+                      errorText: typeErr,
+                      errorMaxLines: 2,
+                      border: const OutlineInputBorder(),
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: qtyCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Jumlah Bibit',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: priceCtrl,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [RupiahInputFormatter()],
-                          decoration: const InputDecoration(
-                            labelText: 'Harga / Bibit (Rp)',
-                            prefixText: 'Rp ',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                    ],
+                  TextField(
+                    controller: qtyCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: 'Jumlah Bibit (stek)',
+                      errorText: qtyErr,
+                      errorMaxLines: 2,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: priceCtrl,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [RupiahInputFormatter()],
+                    decoration: InputDecoration(
+                      labelText: 'Harga per Bibit (Rp)',
+                      prefixText: 'Rp ',
+                      helperText: 'Isi 0 jika bibit dari kebun sendiri',
+                      errorText: priceErr,
+                      errorMaxLines: 2,
+                      border: const OutlineInputBorder(),
+                    ),
                   ),
                   const SizedBox(height: 10),
                   TextField(
                     controller: originCtrl,
                     decoration: const InputDecoration(
-                      labelText: 'Asal Bibit (mis. Kebun Sendiri / Kutai Barat)',
+                      labelText: 'Asal Bibit',
+                      hintText: 'mis. Kebun Sendiri / Kutai Barat',
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -300,12 +305,18 @@ class SeedsScreen extends StatelessWidget {
                   DropdownButtonFormField<String>(
                     key: ValueKey(condition),
                     initialValue: condition,
+                    isExpanded: true,
                     decoration: const InputDecoration(
                       labelText: 'Kondisi Bibit',
                       border: OutlineInputBorder(),
                     ),
                     items: _conditions
-                        .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                        .map(
+                          (c) => DropdownMenuItem(
+                            value: c,
+                            child: Text(c, overflow: TextOverflow.ellipsis),
+                          ),
+                        )
                         .toList(),
                     onChanged: (v) {
                       if (v != null) setDialogState(() => condition = v);
@@ -322,16 +333,37 @@ class SeedsScreen extends StatelessWidget {
               FilledButton(
                 onPressed: () async {
                   final seedType = typeCtrl.text.trim();
-                  if (seedType.isEmpty) return;
-                  final qty = int.tryParse(qtyCtrl.text.trim()) ?? 0;
-                  final price = RupiahInputFormatter.parse(priceCtrl.text);
+                  final qty = int.tryParse(qtyCtrl.text.trim());
+                  final rawPrice = priceCtrl.text.trim();
+                  final price = RupiahInputFormatter.parse(rawPrice);
+
+                  String? tE;
+                  String? qE;
+                  String? pE;
+                  if (seedType.isEmpty) {
+                    tE = 'Jenis bibit wajib diisi.';
+                  }
+                  if (qty == null || qty < 0) {
+                    qE = 'Jumlah bibit wajib diisi dan tidak boleh negatif.';
+                  }
+                  if (rawPrice.isEmpty || price < 0) {
+                    pE = 'Harga wajib diisi (isi 0 jika gratis) dan tidak boleh negatif.';
+                  }
+                  if (tE != null || qE != null || pE != null) {
+                    setDialogState(() {
+                      typeErr = tE;
+                      qtyErr = qE;
+                      priceErr = pE;
+                    });
+                    return;
+                  }
 
                   await appState.saveSeedStock(
                     existingId: existing?.id,
                     seedType: seedType,
-                    quantity: qty < 0 ? 0 : qty,
+                    quantity: qty!,
                     origin: originCtrl.text,
-                    priceIdr: price < 0 ? 0 : price,
+                    priceIdr: price,
                     condition: condition,
                   );
                   if (ctx.mounted) Navigator.pop(ctx);

@@ -41,18 +41,27 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         title: const Text('Jadwal & Pengingat'),
         actions: [
           IconButton(
-            tooltip: 'Aktifkan Izin Notifikasi',
-            icon: const Icon(Icons.notifications_active_outlined),
+            tooltip: appState.notificationsEnabled
+                ? 'Notifikasi H-1 & Hari H Aktif (ketuk untuk matikan)'
+                : 'Notifikasi Dimatikan (ketuk untuk aktifkan)',
+            icon: Icon(
+              appState.notificationsEnabled
+                  ? Icons.notifications_active
+                  : Icons.notifications_off_outlined,
+            ),
             onPressed: () async {
-              final ok =
-                  await NotificationService.instance.requestPermission();
+              final next = !appState.notificationsEnabled;
+              if (next) {
+                await NotificationService.instance.requestPermission();
+              }
+              await appState.setNotificationsEnabled(next);
               if (!context.mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(
-                    ok
-                        ? 'Pengingat notifikasi aktif untuk jadwal kebun.'
-                        : 'Izin notifikasi belum aktif. Cek pengaturan Android.',
+                    next
+                        ? 'Pengingat notifikasi H-1 & Hari H diaktifkan (100% offline).'
+                        : 'Semua pengingat notifikasi jadwal dinonaktifkan.',
                   ),
                 ),
               );
@@ -197,19 +206,21 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             children: [
               Checkbox(
                 value: task.isDone,
-                onChanged: (_) => appState.toggleTaskDone(task),
+                onChanged: (_) => _handleToggleTaskDone(context, task),
               ),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const SizedBox(height: 6),
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         _categoryChip(task.category),
-                        const SizedBox(width: 8),
                         Text(
-                          dateFmt.format(task.dueDate),
+                          'Rencana: ${dateFmt.format(task.dueDate)}',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -219,6 +230,17 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                         ),
                       ],
                     ),
+                    if (task.isDone && task.completedAt != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        'Realisasi selesai: ${dateFmt.format(task.completedAt!)}',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.green.shade800,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 4),
                     Text(
                       task.title,
@@ -342,6 +364,47 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     );
   }
 
+  Future<void> _handleToggleTaskDone(
+    BuildContext context,
+    ScheduleTask task,
+  ) async {
+    if (task.isDone) {
+      await appState.toggleTaskDone(task);
+      return;
+    }
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final plannedDay = DateTime(
+      task.dueDate.year,
+      task.dueDate.month,
+      task.dueDate.day,
+    );
+    if (today.isBefore(plannedDay)) {
+      final dateStr = DateFormat('dd/MM/yyyy').format(task.dueDate);
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Konfirmasi Selesai Lebih Awal'),
+          content: Text(
+            'Kegiatan ini dijadwalkan tanggal $dateStr. Tetap tandai selesai?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Ya, Tandai Selesai'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    await appState.toggleTaskDone(task, completedAt: DateTime.now());
+  }
+
   Future<void> _showTaskDialog(
     BuildContext context, {
     required PlantingCycle cycle,
@@ -356,6 +419,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             : 'rawat';
     DateTime dueDate =
         existing?.dueDate ?? DateTime.now().add(const Duration(days: 3));
+    String? titleErr;
 
     await showDialog<void>(
       context: context,
@@ -369,15 +433,23 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 children: [
                   TextField(
                     controller: titleCtrl,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Nama Kegiatan',
-                      border: OutlineInputBorder(),
+                      errorText: titleErr,
+                      errorMaxLines: 2,
+                      border: const OutlineInputBorder(),
                     ),
+                    onChanged: (_) {
+                      if (titleErr != null) {
+                        setDialogState(() => titleErr = null);
+                      }
+                    },
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
                     key: ValueKey(category),
                     initialValue: category,
+                    isExpanded: true,
                     decoration: const InputDecoration(
                       labelText: 'Kategori',
                       border: OutlineInputBorder(),
@@ -403,7 +475,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   const SizedBox(height: 10),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Tanggal Kegiatan'),
+                    title: const Text('Tanggal Rencana Kegiatan'),
                     subtitle: Text(DateFormat('dd MMM yyyy').format(dueDate)),
                     trailing: const Icon(Icons.calendar_today),
                     onTap: () async {
@@ -445,7 +517,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               ),
               FilledButton(
                 onPressed: () async {
-                  if (titleCtrl.text.trim().isEmpty) return;
+                  if (titleCtrl.text.trim().isEmpty) {
+                    setDialogState(
+                      () => titleErr = 'Nama kegiatan wajib diisi.',
+                    );
+                    return;
+                  }
                   if (existing != null) {
                     await appState.updateTask(
                       existing: existing,

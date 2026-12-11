@@ -37,7 +37,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
     'Jual Mentah (Tengkulak)',
     'Jual Mentah (Eceran)',
     'Olahan Keripik',
-    'Pakan Ternak (Nilai Setara)',
+    'Pakan Ternak / Silase',
     'Lainnya',
   ];
 
@@ -250,17 +250,19 @@ class _FinanceScreenState extends State<FinanceScreen> {
                   backgroundColor: const Color(0xFF128C7E),
                 ),
                 onPressed: () async {
+                  final opts = await _askPdfOptions(context);
+                  if (opts == null) return;
                   final pdfBytes = await ExportService.generateCycleFinancePdf(
                     farmer: farmer,
                     plot: plot,
                     cycle: cycle,
                     transactions: txList,
                     beds: appState.bedsForCycle(cycle.id),
+                    includePhotos: opts.includePhotos,
+                    photoQuality: opts.quality,
                   );
-                  final safeCycle =
-                      cycle.name.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
                   await BackupService.shareBinaryFile(
-                    filename: 'SiKong_Laporan_$safeCycle.pdf',
+                    filename: ExportService.buildReportFileName('pdf'),
                     bytes: pdfBytes,
                     mimeType: 'application/pdf',
                     message:
@@ -508,6 +510,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
             subtitle: Text(
               '$dateStr'
               '${tx.weightKg > 0 ? ' • ${tx.weightKg.toStringAsFixed(0)} kg' : ''}'
+              '${tx.buyerName.isNotEmpty ? ' • Pembeli: ${tx.buyerName}' : ''}'
               '${tx.note.isNotEmpty ? '\n${tx.note}' : ''}',
               style: const TextStyle(fontSize: 12),
             ),
@@ -575,6 +578,15 @@ class _FinanceScreenState extends State<FinanceScreen> {
           ? existing.weightKg.toStringAsFixed(0)
           : '',
     );
+    final unitPriceInit = (existing != null && existing.weightKg > 0)
+        ? (existing.amountIdr / existing.weightKg)
+        : 0.0;
+    final pricePerKgCtrl = TextEditingController(
+      text: unitPriceInit > 0
+          ? RupiahInputFormatter.formatInitial(unitPriceInit)
+          : '',
+    );
+    final buyerCtrl = TextEditingController(text: existing?.buyerName ?? '');
     final noteCtrl = TextEditingController(text: existing?.note ?? '');
     String category = isIncome
         ? 'Panen Singkong'
@@ -588,11 +600,25 @@ class _FinanceScreenState extends State<FinanceScreen> {
     DateTime txDate = existing?.txDate ?? DateTime.now();
     List<PhotoAttachment> tempPhotos =
         List<PhotoAttachment>.of(existing?.photos ?? const []);
+    String? amountErr;
+    String? weightErr;
 
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
+          void recalcTotalFromPrice() {
+            if (!isIncome) return;
+            final w =
+                double.tryParse(weightCtrl.text.trim().replaceAll(',', '.')) ??
+                    0;
+            final p = RupiahInputFormatter.parse(pricePerKgCtrl.text);
+            if (w > 0 && p > 0) {
+              amountCtrl.text =
+                  RupiahInputFormatter.formatDigits((w * p).round().toString());
+            }
+          }
+
           return AlertDialog(
             title: Text(
               isEdit
@@ -602,17 +628,24 @@ class _FinanceScreenState extends State<FinanceScreen> {
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (!isIncome)
                     DropdownButtonFormField<String>(
                       key: ValueKey(category),
                       initialValue: category,
+                      isExpanded: true,
                       decoration: const InputDecoration(
                         labelText: 'Kategori Biaya',
                         border: OutlineInputBorder(),
                       ),
                       items: _expenseCategories
-                          .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                          .map(
+                            (c) => DropdownMenuItem(
+                              value: c,
+                              child: Text(c, overflow: TextOverflow.ellipsis),
+                            ),
+                          )
                           .toList(),
                       onChanged: (v) {
                         if (v != null) setDialogState(() => category = v);
@@ -622,12 +655,18 @@ class _FinanceScreenState extends State<FinanceScreen> {
                     DropdownButtonFormField<String>(
                       key: ValueKey(channel),
                       initialValue: channel,
+                      isExpanded: true,
                       decoration: const InputDecoration(
-                        labelText: 'Tujuan / Saluran Panen',
+                        labelText: 'Jenis Penjualan (Mentah / Keripik / Pakan)',
                         border: OutlineInputBorder(),
                       ),
                       items: _salesChannels
-                          .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                          .map(
+                            (c) => DropdownMenuItem(
+                              value: c,
+                              child: Text(c, overflow: TextOverflow.ellipsis),
+                            ),
+                          )
                           .toList(),
                       onChanged: (v) {
                         if (v != null) setDialogState(() => channel = v);
@@ -639,8 +678,32 @@ class _FinanceScreenState extends State<FinanceScreen> {
                       controller: weightCtrl,
                       keyboardType:
                           const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: 'Berat Panen (kg)',
+                        errorText: weightErr,
+                        errorMaxLines: 2,
+                        border: const OutlineInputBorder(),
+                      ),
+                      onChanged: (_) => setDialogState(recalcTotalFromPrice),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: pricePerKgCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [RupiahInputFormatter()],
+                      decoration: const InputDecoration(
+                        labelText: 'Harga Jual per kg (Rp)',
+                        prefixText: 'Rp ',
+                        helperText: 'Otomatis menghitung total pemasukan',
+                        border: OutlineInputBorder(),
+                      ),
+                      onChanged: (_) => setDialogState(recalcTotalFromPrice),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: buyerCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Nama Pembeli / Tengkulak (opsional)',
                         border: OutlineInputBorder(),
                       ),
                     ),
@@ -655,6 +718,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
                           ? 'Total Pemasukan / Nilai (Rp)'
                           : 'Nominal Biaya (Rp)',
                       prefixText: 'Rp ',
+                      errorText: amountErr,
+                      errorMaxLines: 2,
                       border: const OutlineInputBorder(),
                     ),
                   ),
@@ -715,11 +780,28 @@ class _FinanceScreenState extends State<FinanceScreen> {
               ),
               FilledButton(
                 onPressed: () async {
-                  final amount = RupiahInputFormatter.parse(amountCtrl.text);
-                  final weight =
-                      double.tryParse(weightCtrl.text.replaceAll(',', '.')) ??
-                          0;
-                  if (amount <= 0 && weight <= 0) return;
+                  final rawAmount = amountCtrl.text.trim();
+                  final amount = RupiahInputFormatter.parse(rawAmount);
+                  final rawWeight = weightCtrl.text.trim();
+                  final weight = rawWeight.isEmpty
+                      ? 0.0
+                      : double.tryParse(rawWeight.replaceAll(',', '.'));
+
+                  String? aE;
+                  String? wE;
+                  if (isIncome && (weight == null || weight <= 0)) {
+                    wE = 'Berat panen wajib diisi lebih dari 0 kg.';
+                  }
+                  if (rawAmount.isEmpty || amount <= 0) {
+                    aE = 'Nominal rupiah wajib diisi lebih dari 0.';
+                  }
+                  if (aE != null || wE != null) {
+                    setDialogState(() {
+                      amountErr = aE;
+                      weightErr = wE;
+                    });
+                    return;
+                  }
 
                   final savedPhotos =
                       await BackupService.persistPhotoAttachments(
@@ -734,8 +816,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
                     type: isIncome ? 'income' : 'expense',
                     category: category,
                     amountIdr: amount,
-                    weightKg: isIncome ? weight : 0,
+                    weightKg: isIncome ? (weight ?? 0) : 0,
                     salesChannel: isIncome ? channel : '',
+                    buyerName: isIncome ? buyerCtrl.text : '',
                     txDate: txDate,
                     note: noteCtrl.text,
                     photos: savedPhotos,
@@ -747,6 +830,74 @@ class _FinanceScreenState extends State<FinanceScreen> {
             ],
           );
         },
+      ),
+    );
+  }
+
+  Future<({bool includePhotos, String quality})?> _askPdfOptions(
+    BuildContext context,
+  ) async {
+    bool includePhotos = true;
+    String quality = 'hemat';
+    return showDialog<({bool includePhotos, String quality})>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Opsi Ekspor Laporan PDF'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Sertakan foto dokumentasi'),
+                subtitle: const Text(
+                  'Maksimal 6 foto per halaman dengan keterangan',
+                  style: TextStyle(fontSize: 12),
+                ),
+                value: includePhotos,
+                onChanged: (v) => setDialogState(() => includePhotos = v),
+              ),
+              if (includePhotos) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'Kualitas Foto:',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('Hemat (Ringan WA)'),
+                      selected: quality == 'hemat',
+                      onSelected: (_) => setDialogState(() => quality = 'hemat'),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Standar (Lebih Tajam)'),
+                      selected: quality == 'standar',
+                      onSelected: (_) =>
+                          setDialogState(() => quality = 'standar'),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(
+                ctx,
+                (includePhotos: includePhotos, quality: quality),
+              ),
+              child: const Text('Buat PDF'),
+            ),
+          ],
+        ),
       ),
     );
   }
