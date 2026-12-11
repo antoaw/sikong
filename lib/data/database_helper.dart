@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
+import '../config/app_config.dart';
 import '../models/models.dart';
 import '../services/schedule_service.dart';
 
@@ -10,7 +11,7 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._();
 
   static const _dbName = 'sikong_v1.db';
-  static const _dbVersion = 5;
+  static const _dbVersion = AppConfig.dbSchemaVersion;
   static const _uuid = Uuid();
 
   static const syncableTables = [
@@ -61,6 +62,7 @@ class DatabaseHelper {
         password_hash TEXT DEFAULT '',
         require_login INTEGER DEFAULT 0,
         updated_at TEXT NOT NULL,
+        deleted_at TEXT,
         sync_status TEXT DEFAULT 'pending'
       )
     ''');
@@ -104,6 +106,7 @@ class DatabaseHelper {
         title TEXT NOT NULL,
         category TEXT,
         due_date TEXT NOT NULL,
+        completed_at TEXT,
         notes TEXT,
         is_done INTEGER DEFAULT 0,
         notify_enabled INTEGER DEFAULT 1,
@@ -123,6 +126,7 @@ class DatabaseHelper {
         amount_idr REAL NOT NULL,
         weight_kg REAL DEFAULT 0,
         sales_channel TEXT,
+        buyer_name TEXT DEFAULT '',
         tx_date TEXT NOT NULL,
         note TEXT,
         photos_json TEXT,
@@ -143,6 +147,11 @@ class DatabaseHelper {
         photo_path TEXT,
         photos_json TEXT,
         ai_label TEXT,
+        manual_label TEXT DEFAULT '',
+        plant_part TEXT DEFAULT '',
+        plant_age_days INTEGER DEFAULT 0,
+        weather TEXT DEFAULT '',
+        symptom_age_days INTEGER DEFAULT 0,
         action_taken TEXT,
         note TEXT,
         updated_at TEXT NOT NULL,
@@ -308,7 +317,14 @@ class DatabaseHelper {
     if (oldVersion < 5) {
       await _migrateToV5(db);
     }
+    if (oldVersion < 6) {
+      await _migrateToV6(db);
+    }
   }
+
+  /// Helper migrasi publik agar dapat diuji langsung pada unit test migrasi v1.4.0 -> v1.5.0.
+  Future<void> runUpgradeForTest(Database db, int oldVersion, int newVersion) =>
+      _onUpgrade(db, oldVersion, newVersion);
 
   Future<void> _migrateToV5(Database db) async {
     const tablesNeedingPhotos = [
@@ -323,6 +339,80 @@ class DatabaseHelper {
       if (!colNames.contains('photos_json')) {
         await db.execute('ALTER TABLE $table ADD COLUMN photos_json TEXT');
       }
+    }
+  }
+
+  Future<void> _migrateToV6(Database db) async {
+    Future<void> addColumnIfMissing(
+      String table,
+      String column,
+      String definition,
+    ) async {
+      final cols = await db.rawQuery('PRAGMA table_info($table)');
+      final colNames = cols.map((c) => c['name'] as String).toSet();
+      if (!colNames.contains(column)) {
+        await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+      }
+    }
+
+    await addColumnIfMissing('farmers', 'deleted_at', 'TEXT');
+    await addColumnIfMissing('schedule_tasks', 'completed_at', 'TEXT');
+    await addColumnIfMissing('transactions', 'buyer_name', "TEXT DEFAULT ''");
+    await addColumnIfMissing('pest_logs', 'manual_label', "TEXT DEFAULT ''");
+    await addColumnIfMissing('pest_logs', 'plant_part', "TEXT DEFAULT ''");
+    await addColumnIfMissing('pest_logs', 'plant_age_days', 'INTEGER DEFAULT 0');
+    await addColumnIfMissing('pest_logs', 'weather', "TEXT DEFAULT ''");
+    await addColumnIfMissing(
+      'pest_logs',
+      'symptom_age_days',
+      'INTEGER DEFAULT 0',
+    );
+
+    // Bersihkan teks "(cek PPL)" dari nama varietas siklus lama agar bersih di laporan
+    final cycles = await db.query('planting_cycles', columns: ['id', 'variety']);
+    for (final row in cycles) {
+      final rawVariety = (row['variety'] as String?) ?? '';
+      final cleaned = AppConfig.cleanVarietyName(rawVariety);
+      if (cleaned != rawVariety) {
+        await db.update(
+          'planting_cycles',
+          {'variety': cleaned},
+          where: 'id = ?',
+          whereArgs: [row['id']],
+        );
+      }
+    }
+
+    // Migrasi data hama lama: kosongkan ai_label yang terisi otomatis tanpa model TFLite;
+    // salin ke manual_label hanya jika petani memilih kategori manual secara langsung
+    // (sehat / belum_pasti / pengamatan tanpa gejala otomatis).
+    final pests = await db.query(
+      'pest_logs',
+      columns: ['id', 'ai_label', 'manual_label', 'symptom_ids', 'match_score'],
+    );
+    for (final row in pests) {
+      final oldAi = ((row['ai_label'] as String?) ?? '').trim();
+      final existingManual = ((row['manual_label'] as String?) ?? '').trim();
+      final rawSymptoms = ((row['symptom_ids'] as String?) ?? '').trim();
+      final score = (row['match_score'] as num?)?.toInt() ?? 0;
+      final hadNoAutoMatch =
+          score == 0 || rawSymptoms.isEmpty || rawSymptoms == '[]';
+      final isExplicitManual =
+          oldAi == 'sehat' || oldAi == 'belum_pasti' || hadNoAutoMatch;
+
+      final nextManual = existingManual.isNotEmpty
+          ? existingManual
+          : (isExplicitManual && oldAi.isNotEmpty ? oldAi : '');
+
+      await db.update(
+        'pest_logs',
+        {
+          'ai_label': '',
+          'manual_label': nextManual,
+        },
+        where: 'id = ?',
+        whereArgs: [row['id']],
+      );
     }
   }
 
@@ -361,7 +451,7 @@ class DatabaseHelper {
       id: cycleId,
       plotId: plotId,
       name: 'Musim Tanam 1 (${plantingDate.year})',
-      variety: 'Singkong Manis / Lokal (cek PPL)',
+      variety: 'Singkong Manis / Lokal',
       spacingRowCm: 100,
       spacingColCm: 80,
       plantingDate:
@@ -936,12 +1026,101 @@ class DatabaseHelper {
     return total;
   }
 
-  // ---------------- BACKUP & RESTORE JSON ----------------
+  Future<void> markRowsConflict(String table, List<String> ids) async {
+    if (ids.isEmpty) return;
+    final db = await database;
+    final batch = db.batch();
+    for (final id in ids) {
+      batch.update(
+        table,
+        {'sync_status': 'conflict'},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    }
+    await batch.commit(noResult: true);
+  }
 
-  Future<String> exportAllDataAsJson() async {
+  Future<Map<String, dynamic>?> getRowById(String table, String id) async {
+    final db = await database;
+    final rows = await db.query(table, where: 'id = ?', whereArgs: [id], limit: 1);
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<void> upsertRawRow(String table, Map<String, dynamic> row) async {
+    final db = await database;
+    final colsInfo = await db.rawQuery('PRAGMA table_info($table)');
+    final allowedCols = colsInfo.map((c) => c['name'] as String).toSet();
+    final filtered = <String, dynamic>{};
+    for (final kv in row.entries) {
+      if (allowedCols.contains(kv.key)) {
+        filtered[kv.key] = kv.value;
+      }
+    }
+    if (filtered.isEmpty) return;
+    await db.insert(
+      table,
+      filtered,
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<int> countRecordsUpdatedSince(String? isoTimestamp) async {
+    final db = await database;
+    var total = 0;
+    const trackedTables = [
+      'plots',
+      'planting_cycles',
+      'beds',
+      'schedule_tasks',
+      'transactions',
+      'pest_logs',
+      'inventory_items',
+      'seed_stocks',
+      'buyer_prices',
+      'group_members',
+      'activity_logs',
+    ];
+    for (final table in trackedTables) {
+      final res = (isoTimestamp == null || isoTimestamp.isEmpty)
+          ? await db.rawQuery(
+              'SELECT COUNT(*) as c FROM $table WHERE deleted_at IS NULL',
+            )
+          : await db.rawQuery(
+              'SELECT COUNT(*) as c FROM $table WHERE updated_at > ? AND deleted_at IS NULL',
+              [isoTimestamp],
+            );
+      total += (res.first['c'] as num?)?.toInt() ?? 0;
+    }
+    return total;
+  }
+
+  /// Menghapus semua data uji (transaksi, inventaris, bibit, bedengan, aktivitas, hama)
+  /// tanpa menghapus profil petani, akun login, atau konfigurasi dasar.
+  Future<void> clearTestData() async {
+    final db = await database;
+    const tablesToClear = [
+      'transactions',
+      'inventory_items',
+      'seed_stocks',
+      'beds',
+      'activity_logs',
+      'pest_logs',
+    ];
+    await db.transaction((txn) async {
+      for (final table in tablesToClear) {
+        await txn.delete(table);
+      }
+    });
+  }
+
+  // ---------------- BACKUP & RESTORE JSON / ZIP ----------------
+
+  Future<Map<String, dynamic>> exportAllDataMap() async {
     final db = await database;
     final payload = <String, dynamic>{
-      'app': 'SiKong',
+      'app': AppConfig.appName,
+      'app_version': AppConfig.appVersion,
       'schema_version': _dbVersion,
       'exported_at': DateTime.now().toUtc().toIso8601String(),
     };
@@ -952,14 +1131,21 @@ class DatabaseHelper {
         payload[table] = await db.query(table, where: 'deleted_at IS NULL');
       }
     }
+    return payload;
+  }
+
+  Future<String> exportAllDataAsJson() async {
+    final payload = await exportAllDataMap();
     return const JsonEncoder.withIndent('  ').convert(payload);
   }
 
-  /// Memulihkan semua data dari string JSON hasil Backup SiKong.
-  /// Mengembalikan jumlah total baris yang berhasil dipulihkan.
-  Future<int> importAllDataFromJson(String jsonContent) async {
-    final decoded = jsonDecode(jsonContent);
-    if (decoded is! Map<String, dynamic> || decoded['app'] != 'SiKong') {
+  /// Memulihkan data dari Map hasil Backup SiKong.
+  /// Jika [overwrite] true, tabel non-pengaturan dibersihkan terlebih dahulu sebelum diisi ulang.
+  Future<int> importAllDataMap(
+    Map<String, dynamic> decoded, {
+    bool overwrite = false,
+  }) async {
+    if (decoded['app'] != 'SiKong') {
       throw const FormatException('Format file bukan backup SiKong yang valid.');
     }
 
@@ -967,6 +1153,13 @@ class DatabaseHelper {
     var restoredRows = 0;
 
     await db.transaction((txn) async {
+      if (overwrite) {
+        for (final table in syncableTables) {
+          if (decoded[table] is List) {
+            await txn.delete(table);
+          }
+        }
+      }
       for (final table in syncableTables) {
         final rawList = decoded[table];
         if (rawList is! List) continue;
@@ -995,5 +1188,18 @@ class DatabaseHelper {
     });
 
     return restoredRows;
+  }
+
+  /// Memulihkan semua data dari string JSON hasil Backup SiKong.
+  /// Mengembalikan jumlah total baris yang berhasil dipulihkan.
+  Future<int> importAllDataFromJson(
+    String jsonContent, {
+    bool overwrite = false,
+  }) async {
+    final decoded = jsonDecode(jsonContent);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Format file bukan backup SiKong yang valid.');
+    }
+    return importAllDataMap(decoded, overwrite: overwrite);
   }
 }

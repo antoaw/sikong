@@ -35,17 +35,22 @@ class PestRule {
 const List<SymptomOption> kSymptomOptions = [
   SymptomOption(
     id: 'daun_bercak_kuning_kecil',
-    label: 'Bercak kuning kecil menyebar di daun, daun kusam/kering',
+    label: 'Daun bercak kuning halus menyebar, daun tampak kusam/kering',
     part: 'Daun',
   ),
   SymptomOption(
     id: 'jaring_halus_bawah_daun',
-    label: 'Ada jaring halus / bintik merah kecil di bawah daun',
+    label: 'Ada jaring halus / bintik merah kecil di bawah daun (ciri tungau)',
     part: 'Daun',
   ),
   SymptomOption(
     id: 'lapisan_putih_kapas',
-    label: 'Ada serangga putih seperti kapas di pucuk atau batang muda',
+    label: 'Ada serangga kutu putih seperti kapas di pucuk, daun, atau batang muda',
+    part: 'Daun',
+  ),
+  SymptomOption(
+    id: 'embun_jelaga_semut',
+    label: 'Daun lengket/berembun jelaga hitam & banyak semut di pucuk (kutu putih)',
     part: 'Daun',
   ),
   SymptomOption(
@@ -118,6 +123,7 @@ const List<PestRule> kPestRules = [
     aiLabel: 'kutu_putih',
     symptomIds: [
       'lapisan_putih_kapas',
+      'embun_jelaga_semut',
       'pucuk_keriting_kerdil',
     ],
     summary:
