@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../config/app_config.dart';
 
 class PhotoAttachment {
   final String path;
@@ -103,6 +104,7 @@ class FarmerProfile {
   final String passwordHash;
   final bool requireLogin;
   final String updatedAt;
+  final String? deletedAt;
   final String syncStatus;
 
   const FarmerProfile({
@@ -117,6 +119,7 @@ class FarmerProfile {
     this.passwordHash = '',
     this.requireLogin = false,
     required this.updatedAt,
+    this.deletedAt,
     this.syncStatus = 'pending',
   });
 
@@ -132,6 +135,7 @@ class FarmerProfile {
     String? passwordHash,
     bool? requireLogin,
     String? updatedAt,
+    String? deletedAt,
     String? syncStatus,
   }) {
     return FarmerProfile(
@@ -146,6 +150,7 @@ class FarmerProfile {
       passwordHash: passwordHash ?? this.passwordHash,
       requireLogin: requireLogin ?? this.requireLogin,
       updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
       syncStatus: syncStatus ?? this.syncStatus,
     );
   }
@@ -162,6 +167,7 @@ class FarmerProfile {
         'password_hash': passwordHash,
         'require_login': requireLogin ? 1 : 0,
         'updated_at': updatedAt,
+        'deleted_at': deletedAt,
         'sync_status': syncStatus,
       };
 
@@ -177,6 +183,7 @@ class FarmerProfile {
         passwordHash: (map['password_hash'] as String?) ?? '',
         requireLogin: ((map['require_login'] as num?)?.toInt() ?? 0) == 1,
         updatedAt: map['updated_at'] as String,
+        deletedAt: map['deleted_at'] as String?,
         syncStatus: (map['sync_status'] as String?) ?? 'pending',
       );
 }
@@ -349,7 +356,9 @@ class PlantingCycle {
         id: map['id'] as String,
         plotId: map['plot_id'] as String,
         name: map['name'] as String,
-        variety: (map['variety'] as String?) ?? 'Lokal',
+        variety: AppConfig.cleanVarietyName(
+          (map['variety'] as String?) ?? 'Singkong Manis / Lokal',
+        ),
         spacingRowCm: (map['spacing_row_cm'] as num?)?.toInt() ?? 100,
         spacingColCm: (map['spacing_col_cm'] as num?)?.toInt() ?? 80,
         plantingDate: DateTime.parse(map['planting_date'] as String),
@@ -368,6 +377,7 @@ class ScheduleTask {
   final String title;
   final String category; // persiapan | tanam | pupuk | rawat | hama | panen
   final DateTime dueDate;
+  final DateTime? completedAt;
   final String notes;
   final bool isDone;
   final bool notifyEnabled;
@@ -382,6 +392,7 @@ class ScheduleTask {
     required this.title,
     required this.category,
     required this.dueDate,
+    this.completedAt,
     this.notes = '',
     this.isDone = false,
     this.notifyEnabled = true,
@@ -395,6 +406,8 @@ class ScheduleTask {
     String? title,
     String? category,
     DateTime? dueDate,
+    DateTime? completedAt,
+    bool clearCompletedAt = false,
     String? notes,
     bool? isDone,
     bool? notifyEnabled,
@@ -409,6 +422,8 @@ class ScheduleTask {
       title: title ?? this.title,
       category: category ?? this.category,
       dueDate: dueDate ?? this.dueDate,
+      completedAt:
+          clearCompletedAt ? null : (completedAt ?? this.completedAt),
       notes: notes ?? this.notes,
       isDone: isDone ?? this.isDone,
       notifyEnabled: notifyEnabled ?? this.notifyEnabled,
@@ -425,6 +440,7 @@ class ScheduleTask {
         'title': title,
         'category': category,
         'due_date': dueDate.toIso8601String(),
+        'completed_at': completedAt?.toIso8601String(),
         'notes': notes,
         'is_done': isDone ? 1 : 0,
         'notify_enabled': notifyEnabled ? 1 : 0,
@@ -434,20 +450,26 @@ class ScheduleTask {
         'sync_status': syncStatus,
       };
 
-  factory ScheduleTask.fromMap(Map<String, dynamic> map) => ScheduleTask(
-        id: map['id'] as String,
-        cycleId: map['cycle_id'] as String,
-        title: map['title'] as String,
-        category: (map['category'] as String?) ?? 'rawat',
-        dueDate: DateTime.parse(map['due_date'] as String),
-        notes: (map['notes'] as String?) ?? '',
-        isDone: ((map['is_done'] as num?)?.toInt() ?? 0) == 1,
-        notifyEnabled: ((map['notify_enabled'] as num?)?.toInt() ?? 1) == 1,
-        notificationId: (map['notification_id'] as num?)?.toInt() ?? 1000,
-        updatedAt: map['updated_at'] as String,
-        deletedAt: map['deleted_at'] as String?,
-        syncStatus: (map['sync_status'] as String?) ?? 'pending',
-      );
+  factory ScheduleTask.fromMap(Map<String, dynamic> map) {
+    final completedRaw = map['completed_at'] as String?;
+    return ScheduleTask(
+      id: map['id'] as String,
+      cycleId: map['cycle_id'] as String,
+      title: map['title'] as String,
+      category: (map['category'] as String?) ?? 'rawat',
+      dueDate: DateTime.parse(map['due_date'] as String),
+      completedAt: (completedRaw != null && completedRaw.isNotEmpty)
+          ? DateTime.tryParse(completedRaw)
+          : null,
+      notes: (map['notes'] as String?) ?? '',
+      isDone: ((map['is_done'] as num?)?.toInt() ?? 0) == 1,
+      notifyEnabled: ((map['notify_enabled'] as num?)?.toInt() ?? 1) == 1,
+      notificationId: (map['notification_id'] as num?)?.toInt() ?? 1000,
+      updatedAt: map['updated_at'] as String,
+      deletedAt: map['deleted_at'] as String?,
+      syncStatus: (map['sync_status'] as String?) ?? 'pending',
+    );
+  }
 }
 
 class FarmTransaction {
@@ -458,6 +480,7 @@ class FarmTransaction {
   final double amountIdr;
   final double weightKg;
   final String salesChannel;
+  final String buyerName;
   final DateTime txDate;
   final String note;
   final List<PhotoAttachment> photos;
@@ -473,6 +496,7 @@ class FarmTransaction {
     required this.amountIdr,
     this.weightKg = 0,
     this.salesChannel = '',
+    this.buyerName = '',
     required this.txDate,
     this.note = '',
     this.photos = const [],
@@ -489,6 +513,7 @@ class FarmTransaction {
     double? amountIdr,
     double? weightKg,
     String? salesChannel,
+    String? buyerName,
     DateTime? txDate,
     String? note,
     List<PhotoAttachment>? photos,
@@ -504,6 +529,7 @@ class FarmTransaction {
       amountIdr: amountIdr ?? this.amountIdr,
       weightKg: weightKg ?? this.weightKg,
       salesChannel: salesChannel ?? this.salesChannel,
+      buyerName: buyerName ?? this.buyerName,
       txDate: txDate ?? this.txDate,
       note: note ?? this.note,
       photos: photos ?? this.photos,
@@ -521,6 +547,7 @@ class FarmTransaction {
         'amount_idr': amountIdr,
         'weight_kg': weightKg,
         'sales_channel': salesChannel,
+        'buyer_name': buyerName,
         'tx_date': txDate.toIso8601String(),
         'note': note,
         'photos_json': PhotoAttachment.encodeList(photos),
@@ -539,6 +566,7 @@ class FarmTransaction {
       amountIdr: (map['amount_idr'] as num).toDouble(),
       weightKg: (map['weight_kg'] as num?)?.toDouble() ?? 0,
       salesChannel: (map['sales_channel'] as String?) ?? '',
+      buyerName: (map['buyer_name'] as String?) ?? '',
       txDate: parsedDate,
       note: (map['note'] as String?) ?? '',
       photos: PhotoAttachment.decodeList(
@@ -562,6 +590,11 @@ class PestLog {
   final String? photoPath;
   final List<PhotoAttachment> photos;
   final String aiLabel;
+  final String manualLabel;
+  final String plantPart;
+  final int plantAgeDays;
+  final String weather;
+  final int symptomAgeDays;
   final String actionTaken;
   final String note;
   final String updatedAt;
@@ -578,12 +611,26 @@ class PestLog {
     this.photoPath,
     this.photos = const [],
     this.aiLabel = '',
+    this.manualLabel = '',
+    this.plantPart = '',
+    this.plantAgeDays = 0,
+    this.weather = '',
+    this.symptomAgeDays = 0,
     this.actionTaken = '',
     this.note = '',
     required this.updatedAt,
     this.deletedAt,
     this.syncStatus = 'pending',
   });
+
+  /// Label aktif yang digunakan di dataset & tampilan (Label Manual saat model TFLite belum terpasang).
+  String get effectiveLabel {
+    if (manualLabel.trim().isNotEmpty) return manualLabel.trim();
+    if (AppConfig.aiModelEnabled && aiLabel.trim().isNotEmpty) {
+      return aiLabel.trim();
+    }
+    return 'belum_dilabel';
+  }
 
   List<PhotoAttachment> get allPhotos {
     if (photos.isNotEmpty) return photos;
@@ -606,6 +653,11 @@ class PestLog {
       'photo_path': resolved.isNotEmpty ? resolved.first.path : null,
       'photos_json': PhotoAttachment.encodeList(resolved),
       'ai_label': aiLabel,
+      'manual_label': manualLabel,
+      'plant_part': plantPart,
+      'plant_age_days': plantAgeDays,
+      'weather': weather,
+      'symptom_age_days': symptomAgeDays,
       'action_taken': actionTaken,
       'note': note,
       'updated_at': updatedAt,
@@ -642,6 +694,11 @@ class PestLog {
           : map['photo_path'] as String?,
       photos: parsedPhotos,
       aiLabel: (map['ai_label'] as String?) ?? '',
+      manualLabel: (map['manual_label'] as String?) ?? '',
+      plantPart: (map['plant_part'] as String?) ?? '',
+      plantAgeDays: (map['plant_age_days'] as num?)?.toInt() ?? 0,
+      weather: (map['weather'] as String?) ?? '',
+      symptomAgeDays: (map['symptom_age_days'] as num?)?.toInt() ?? 0,
       actionTaken: (map['action_taken'] as String?) ?? '',
       note: (map['note'] as String?) ?? '',
       updatedAt: map['updated_at'] as String,
