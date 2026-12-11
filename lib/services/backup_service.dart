@@ -49,6 +49,18 @@ class BackupService {
     }
   }
 
+  /// Membuka aplikasi telepon ke nomor tertentu (mis. PPL setempat).
+  static Future<void> openPhoneCall(String phone) async {
+    final digits = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (digits.isEmpty) return;
+    final uri = Uri.parse('tel:$digits');
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      // Abaikan jika perangkat tidak mendukung panggilan telepon
+    }
+  }
+
   static Future<void> shareText(String text, {String? subject}) async {
     await SharePlus.instance.share(
       ShareParams(
@@ -104,10 +116,33 @@ class BackupService {
     final files = backupDir
         .listSync()
         .whereType<File>()
-        .where((f) => f.path.endsWith('.json'))
+        .where((f) => f.path.endsWith('.json') || f.path.endsWith('.zip'))
         .toList();
     files.sort((a, b) => b.path.compareTo(a.path));
     return files;
+  }
+
+  /// Menghapus folder foto data uji (bedengan, keuangan, inventaris, hama)
+  /// tanpa menghapus folder foto profil petani.
+  static Future<void> clearTestPhotoFolders() async {
+    if (kIsWeb) return;
+    final appDir = await getApplicationDocumentsDirectory();
+    const subfolders = [
+      'sikong_bed_photos',
+      'sikong_finance_photos',
+      'sikong_inventory_photos',
+      'sikong_ai_photos',
+    ];
+    for (final sub in subfolders) {
+      final dir = Directory(p.join(appDir.path, sub));
+      if (await dir.exists()) {
+        try {
+          await dir.delete(recursive: true);
+        } catch (_) {
+          // Abaikan bila sebagian file sedang dikunci OS
+        }
+      }
+    }
   }
 
   /// Menyimpan bytes (PDF / Excel .xlsx) ke file sementara lalu membukakan

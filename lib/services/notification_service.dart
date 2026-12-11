@@ -50,27 +50,17 @@ class NotificationService {
     return granted ?? false;
   }
 
+  static int _hMinus1NotificationId(int baseId) =>
+      ((baseId ^ 0x40000000) & 0x7fffffff);
+
   Future<void> scheduleTaskReminder({
     required ScheduleTask task,
     required String plotLabel,
+    bool globalEnabled = true,
   }) async {
     if (kIsWeb || !_initialized) return;
-    if (task.isDone || !task.notifyEnabled) {
+    if (!globalEnabled || task.isDone || !task.notifyEnabled) {
       await cancelTaskReminder(task.notificationId);
-      return;
-    }
-
-    // Jadwalkan jam 07:00 pagi di hari tugas
-    final scheduledLocal = tz.TZDateTime(
-      tz.local,
-      task.dueDate.year,
-      task.dueDate.month,
-      task.dueDate.day,
-      7,
-      0,
-    );
-
-    if (scheduledLocal.isBefore(tz.TZDateTime.now(tz.local))) {
       return;
     }
 
@@ -84,33 +74,71 @@ class NotificationService {
       ),
     );
 
-    await _plugin.zonedSchedule(
-      task.notificationId,
-      'SiKong • $plotLabel',
-      task.title,
-      scheduledLocal,
-      details,
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+    final nowLocal = tz.TZDateTime.now(tz.local);
+
+    // 1. Notifikasi H-1 (jam 17:00 sore sehari sebelum jadwal)
+    final prevDay = task.dueDate.subtract(const Duration(days: 1));
+    final scheduledHMinus1 = tz.TZDateTime(
+      tz.local,
+      prevDay.year,
+      prevDay.month,
+      prevDay.day,
+      17,
+      0,
     );
+    if (!scheduledHMinus1.isBefore(nowLocal)) {
+      await _plugin.zonedSchedule(
+        _hMinus1NotificationId(task.notificationId),
+        'Besok di Kebun • $plotLabel',
+        'Pengingat H-1: ${task.title}',
+        scheduledHMinus1,
+        details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+    }
+
+    // 2. Notifikasi Hari H (jam 07:00 pagi di hari kegiatan)
+    final scheduledLocal = tz.TZDateTime(
+      tz.local,
+      task.dueDate.year,
+      task.dueDate.month,
+      task.dueDate.day,
+      7,
+      0,
+    );
+
+    if (!scheduledLocal.isBefore(nowLocal)) {
+      await _plugin.zonedSchedule(
+        task.notificationId,
+        'Jadwal Hari Ini • $plotLabel',
+        task.title,
+        scheduledLocal,
+        details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+    }
   }
 
   Future<void> cancelTaskReminder(int notificationId) async {
     if (kIsWeb || !_initialized) return;
     await _plugin.cancel(notificationId);
+    await _plugin.cancel(_hMinus1NotificationId(notificationId));
   }
 
   Future<void> syncAllTasks({
     required List<ScheduleTask> tasks,
     required Map<String, String> cycleToPlotName,
+    bool globalEnabled = true,
   }) async {
     if (kIsWeb || !_initialized) return;
     for (final task in tasks) {
-      if (task.isDone || !task.notifyEnabled) {
+      if (!globalEnabled || task.isDone || !task.notifyEnabled) {
         await cancelTaskReminder(task.notificationId);
       } else {
         await scheduleTaskReminder(
           task: task,
           plotLabel: cycleToPlotName[task.cycleId] ?? 'Kebun Singkong',
+          globalEnabled: globalEnabled,
         );
       }
     }

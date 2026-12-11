@@ -64,11 +64,11 @@ class ScheduleService {
             'Periksa stek yang belum bertunas serta tanda gangguan tikus/babi hutan atau kutu putih.',
       ),
       (
-        offsetDays: 21,
-        title: 'Penyiangan gulma ke-1 & penyulaman',
+        offsetDays: 24,
+        title: 'Penyiangan gulma ke-1 & penyulaman (3-4 minggu)',
         category: 'rawat',
         notes:
-            'Bersihkan gulma di sekitar tanaman muda dan sulam stek yang mati menggunakan cadangan 5–10%.',
+            'Bersihkan gulma di sekitar tanaman muda (umur 3-4 minggu) dan sulam stek yang mati memakai cadangan 5-10%.',
       ),
       (
         offsetDays: 30,
@@ -87,46 +87,38 @@ class ScheduleService {
       ),
       (
         offsetDays: 60,
-        title: 'Penyiangan gulma ke-2 & pembumbunan',
-        category: 'rawat',
+        title: 'Penyiangan gulma ke-2, pembumbunan & pupuk susulan 2 (2 bulan)',
+        category: 'pupuk',
         notes:
-            'Bersihkan gulma dan tinggikan guludan agar pembentukan umbi optimal dan drainase lancar.',
-      ),
-      (
-        offsetDays: 75,
-        title: 'Cek hama & penyakit berkala (2,5 bulan)',
-        category: 'hama',
-        notes:
-            'Periksa gejala mosaik daun, layu mendadak, atau jejak babi hutan/tikus di pinggir kebun.',
+            'Bersihkan gulma umur 2 bulan, tinggikan guludan, dan berikan sisa setengah dosis Urea (${calc.ureaStage2Kg.round()} kg) dan KCl (${calc.kclStage2Kg.round()} kg).',
       ),
       (
         offsetDays: 90,
-        title: 'Pemupukan susulan 2 (Umur 3 bulan)',
-        category: 'pupuk',
+        title: 'Cek pertumbuhan & pengendalian babi hutan awal (3 bulan)',
+        category: 'hama',
         notes:
-            'Berikan sisa setengah dosis Urea (${calc.ureaStage2Kg.round()} kg) dan '
-            'KCl (${calc.kclStage2Kg.round()} kg).',
+            'Periksa keliling kebun, bersihkan semak pinggir lahan, dan siapkan pagar/penghalau babi hutan.',
       ),
       (
         offsetDays: 120,
-        title: 'Monitoring hama & drainase kebun (4 bulan)',
+        title: 'Pengendalian babi hutan, cek pagar & drainase (4 bulan)',
         category: 'hama',
         notes:
-            'Pastikan guludan tidak tergenang air (mencegah busuk akar) dan cek serangan hama daun.',
+            'Umbi mulai membesar - perkuat pagar keliling/bunyi-bunyian untuk mencegah babi hutan & pastikan guludan tidak tergenang air.',
       ),
       (
         offsetDays: 150,
-        title: 'Monitoring hama & pagar kebun (5 bulan)',
+        title: 'Patroli babi hutan & tikus (5 bulan)',
         category: 'hama',
         notes:
-            'Umbi mulai membesar—tingkatkan kewaspadaan terhadap babi hutan dan tikus.',
+            'Rutin cek jejak babi hutan dan tikus di pinggir kebun terutama setelah hujan.',
       ),
       (
         offsetDays: 180,
         title: 'Monitoring kesehatan tanaman (6 bulan)',
         category: 'hama',
         notes:
-            'Catat dan foto tanaman bermasalah di menu Hama untuk bahan evaluasi & data AI.',
+            'Catat dan foto tanaman bermasalah di menu Hama untuk evaluasi kebun dan diskusi PPL.',
       ),
       (
         offsetDays: 240,

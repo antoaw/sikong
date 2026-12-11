@@ -7,6 +7,7 @@ import 'package:image/image.dart' as img;
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import '../config/app_config.dart';
 import '../models/models.dart';
 import 'bed_analysis_service.dart';
 import 'report_service.dart';
@@ -28,6 +29,77 @@ class ExportService {
 
   static final _dateFmt = DateFormat('dd/MM/yyyy');
   static final _dateTimeFmt = DateFormat('dd/MM/yyyy HH:mm');
+  static final _fileStampFmt = DateFormat('yyyyMMdd_HHmm');
+
+  /// Nama file laporan otomatis standar: SiKong_Laporan_YYYYMMDD_HHmm.pdf/.xlsx
+  static String buildReportFileName(String extension, {DateTime? now}) {
+    final ext = extension.startsWith('.') ? extension.substring(1) : extension;
+    return 'SiKong_Laporan_${_fileStampFmt.format(now ?? DateTime.now())}.$ext';
+  }
+
+  /// Mengubah semua karakter khusus/Unicode (titik tengah, dash, bullet, dll.)
+  /// menjadi karakter ASCII aman agar font standar PDF tidak pernah menampilkan kotak.
+  static String sanitizePdfText(String input) {
+    final replaced = input
+        .replaceAll('\u2022', ' - ') // •
+        .replaceAll('\u2023', ' - ') // ‣
+        .replaceAll('\u25AA', ' - ') // ▪
+        .replaceAll('\u25CF', ' - ') // ●
+        .replaceAll('\u2013', ' - ') // –
+        .replaceAll('\u2014', ' - ') // —
+        .replaceAll('\u00B1', '+/-') // ±
+        .replaceAll('\u00B2', '2') // ²
+        .replaceAll('\u201C', '"')
+        .replaceAll('\u201D', '"')
+        .replaceAll('\u2018', "'")
+        .replaceAll('\u2019', "'")
+        .replaceAll('\u00A0', ' ');
+
+    final sb = StringBuffer();
+    for (final rune in replaced.runes) {
+      if (rune == 10 || rune == 13 || (rune >= 32 && rune <= 126)) {
+        sb.writeCharCode(rune);
+      } else {
+        sb.write(' ');
+      }
+    }
+    return sb.toString().replaceAll(RegExp(r' {2,}'), ' ').trim();
+  }
+
+  static Map<String, double> groupExpensesStandard(
+    List<FarmTransaction> transactions,
+  ) {
+    final grouped = <String, double>{
+      'Bibit': 0,
+      'Pupuk': 0,
+      'Tenaga Kerja': 0,
+      'Transportasi': 0,
+      'Lainnya': 0,
+    };
+    for (final tx in transactions) {
+      if (tx.isIncome) continue;
+      final cat = tx.category.toLowerCase();
+      if (cat.contains('bibit') || cat.contains('stek')) {
+        grouped['Bibit'] = (grouped['Bibit'] ?? 0) + tx.amountIdr;
+      } else if (cat.contains('pupuk') || cat.contains('dolomit')) {
+        grouped['Pupuk'] = (grouped['Pupuk'] ?? 0) + tx.amountIdr;
+      } else if (cat.contains('tenaga') || cat.contains('olah')) {
+        grouped['Tenaga Kerja'] = (grouped['Tenaga Kerja'] ?? 0) + tx.amountIdr;
+      } else if (cat.contains('transport') || cat.contains('panen')) {
+        grouped['Transportasi'] = (grouped['Transportasi'] ?? 0) + tx.amountIdr;
+      } else {
+        grouped['Lainnya'] = (grouped['Lainnya'] ?? 0) + tx.amountIdr;
+      }
+    }
+    return grouped;
+  }
+
+  static ({int maxWidth, int quality}) _resolvePhotoQuality(String quality) {
+    if (quality.toLowerCase() == 'standar') {
+      return (maxWidth: 720, quality: 78);
+    }
+    return (maxWidth: 480, quality: 58);
+  }
 
   // ---------------------------------------------------------------------------
   // 1. PDF LAPORAN UNTUNG-RUGI PER SIKLUS (UNTUK BAGIKAN KE WHATSAPP)
@@ -38,42 +110,64 @@ class ExportService {
     required PlantingCycle cycle,
     required List<FarmTransaction> transactions,
     List<PlantingBed> beds = const [],
+    bool includePhotos = true,
+    String photoQuality = 'hemat',
   }) async {
     final doc = pw.Document();
+    final printedAt = _dateTimeFmt.format(DateTime.now());
     final summary = ReportService.summarize(transactions);
     final isProfit = summary.netProfit >= 0;
+    final stdExpenses = groupExpensesStandard(transactions);
+    final photoSpec = _resolvePhotoQuality(photoQuality);
+
+    final estMinTon = 10.0 * plot.areaHa;
+    final estMaxTon = 15.0 * plot.areaHa;
+    final realHarvestKg = summary.totalHarvestKg > 0
+        ? summary.totalHarvestKg
+        : beds.fold<double>(0, (s, b) => s + b.harvestKg);
+    final realTon = realHarvestKg / 1000.0;
+    final pctMin = estMinTon > 0 ? (realTon / estMinTon * 100) : 0.0;
 
     final txPhotoCards = <_PdfPhotoCard>[];
-    for (final tx in transactions) {
-      final txTitle = tx.isIncome && tx.salesChannel.isNotEmpty
-          ? tx.salesChannel
-          : tx.category;
-      for (final att in tx.photos) {
-        final memImg = await _loadCompressedPdfImage(att.path);
-        if (memImg == null) continue;
-        final cap = att.caption.trim().isNotEmpty
-            ? att.caption.trim()
-            : ReportService.formatRupiah(tx.amountIdr);
-        txPhotoCards.add(
-          _PdfPhotoCard(
-            title: '$txTitle (${tx.isIncome ? 'Masuk' : 'Biaya'})',
-            subtitle: '$cap • ${_dateFmt.format(att.takenAt)}',
-            image: memImg,
-          ),
-        );
+    if (includePhotos) {
+      for (final tx in transactions) {
+        final txTitle = tx.isIncome && tx.salesChannel.isNotEmpty
+            ? tx.salesChannel
+            : tx.category;
+        for (final att in tx.photos) {
+          final memImg = await _loadCompressedPdfImage(
+            att.path,
+            maxWidth: photoSpec.maxWidth,
+            quality: photoSpec.quality,
+          );
+          if (memImg == null) continue;
+          final cap = att.caption.trim().isNotEmpty
+              ? att.caption.trim()
+              : ReportService.formatRupiah(tx.amountIdr);
+          txPhotoCards.add(
+            _PdfPhotoCard(
+              title: sanitizePdfText(
+                '$txTitle (${tx.isIncome ? 'Masuk' : 'Biaya'})',
+              ),
+              subtitle: sanitizePdfText('$cap | ${_dateFmt.format(att.takenAt)}'),
+              image: memImg,
+            ),
+          );
+        }
       }
     }
 
     doc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(26),
+        margin: const pw.EdgeInsets.fromLTRB(26, 26, 26, 36),
+        footer: (ctx) => _pdfFooter(ctx, printedAt),
         build: (context) => [
           _pdfHeader(
             'LAPORAN UNTUNG-RUGI SINGKONG',
-            'Dicetak dari SiKong v1.4.0 pada ${_dateTimeFmt.format(DateTime.now())}',
+            'SiKong v${AppConfig.appVersion} | Dicetak: $printedAt',
           ),
-          pw.SizedBox(height: 14),
+          pw.SizedBox(height: 12),
           _infoGrid([
             ['Petani', farmer.name],
             [
@@ -85,10 +179,10 @@ class ExportService {
             ['Siklus Tanam', '${cycle.name} (${cycle.status.toUpperCase()})'],
             [
               'Varietas & Tanam',
-              '${cycle.variety} | ${_dateFmt.format(cycle.plantingDate)}',
+              '${AppConfig.cleanVarietyName(cycle.variety)} | ${_dateFmt.format(cycle.plantingDate)}',
             ],
           ]),
-          pw.SizedBox(height: 14),
+          pw.SizedBox(height: 12),
           pw.Container(
             padding: const pw.EdgeInsets.all(12),
             decoration: pw.BoxDecoration(
@@ -103,11 +197,11 @@ class ExportService {
                   'RINGKASAN KEUANGAN SIKLUS',
                   style: pw.TextStyle(
                     fontWeight: pw.FontWeight.bold,
-                    fontSize: 12,
+                    fontSize: 11.5,
                     color: PdfColor.fromHex('#1B5E20'),
                   ),
                 ),
-                pw.SizedBox(height: 8),
+                pw.SizedBox(height: 6),
                 _summaryRow(
                   'Total Modal / Biaya',
                   ReportService.formatRupiah(summary.totalExpense),
@@ -122,41 +216,57 @@ class ExportService {
                   ReportService.formatRupiah(summary.netProfit),
                   bold: true,
                 ),
-                if (summary.totalHarvestKg > 0) ...[
-                  pw.SizedBox(height: 4),
-                  _summaryRow(
-                    'Total Hasil Panen',
-                    '${summary.totalHarvestKg.toStringAsFixed(0)} kg (${(summary.totalHarvestKg / 1000).toStringAsFixed(2)} ton)',
-                  ),
+                pw.SizedBox(height: 4),
+                _summaryRow(
+                  'Estimasi Panen (Konservatif 10-15 ton/ha)',
+                  '${estMinTon.toStringAsFixed(1)} - ${estMaxTon.toStringAsFixed(1)} ton',
+                ),
+                _summaryRow(
+                  'Realisasi Panen Tercatat',
+                  '${realHarvestKg.toStringAsFixed(0)} kg (${realTon.toStringAsFixed(2)} ton | ${pctMin.toStringAsFixed(0)}% target min)',
+                ),
+                if (summary.totalHarvestKg > 0)
                   _summaryRow(
                     'Biaya Produksi per kg',
                     '${ReportService.formatRupiah(summary.costPerKg)}/kg',
                   ),
-                ],
               ],
             ),
           ),
+          pw.SizedBox(height: 12),
+          _sectionTitle('Rekap Biaya per Kategori'),
+          _styledTable(
+            headers: const ['Kelompok Biaya', 'Total (Rp)', 'Porsi'],
+            data: stdExpenses.entries.map((e) {
+              final pct = summary.totalExpense > 0
+                  ? (e.value / summary.totalExpense * 100).round()
+                  : 0;
+              return [
+                e.key,
+                ReportService.formatRupiah(e.value),
+                '$pct%',
+              ];
+            }).toList(),
+            columnWidths: const {
+              0: pw.FlexColumnWidth(2.4),
+              1: pw.FlexColumnWidth(1.6),
+              2: pw.FixedColumnWidth(55),
+            },
+          ),
           if (summary.expenseByCategory.isNotEmpty) ...[
-            pw.SizedBox(height: 14),
+            pw.SizedBox(height: 12),
             ..._buildExpenseChartWidgets(summary),
           ],
-          pw.SizedBox(height: 14),
+          pw.SizedBox(height: 12),
           _sectionTitle('Daftar Transaksi (${transactions.length})'),
           if (transactions.isEmpty)
             pw.Text(
               'Belum ada transaksi tercatat pada siklus ini.',
-              style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
+              style: const pw.TextStyle(fontSize: 9.5, color: PdfColors.grey700),
             )
           else
-            pw.TableHelper.fromTextArray(
-              headerStyle: pw.TextStyle(
-                fontWeight: pw.FontWeight.bold,
-                color: PdfColors.white,
-                fontSize: 8.5,
-              ),
-              headerDecoration:
-                  pw.BoxDecoration(color: PdfColor.fromHex('#2E7D32')),
-              cellStyle: const pw.TextStyle(fontSize: 8.5),
+            _styledTable(
+              fontSize: 8,
               headers: const [
                 'Tanggal',
                 'Tipe',
@@ -177,20 +287,49 @@ class ExportService {
                       tx.weightKg > 0 ? tx.weightKg.toStringAsFixed(0) : '-',
                       ReportService.formatRupiah(tx.amountIdr),
                       tx.photos.isNotEmpty ? '${tx.photos.length}' : '-',
-                      tx.note.isEmpty ? '-' : tx.note,
+                      tx.buyerName.isNotEmpty
+                          ? 'Pembeli: ${tx.buyerName}${tx.note.isNotEmpty ? ' | ${tx.note}' : ''}'
+                          : (tx.note.isEmpty ? '-' : tx.note),
                     ],
                   )
                   .toList(),
             ),
-          if (beds.any((b) => b.isHarvested)) ...[
-            pw.SizedBox(height: 14),
-            ..._buildBedComparisonChartWidgets(
-              beds,
-              heading: 'Grafik Perbandingan Bedengan Siklus Ini',
+          if (beds.isNotEmpty) ...[
+            pw.SizedBox(height: 12),
+            _sectionTitle('Status Bedengan Siklus Ini (${beds.length})'),
+            _styledTable(
+              fontSize: 8,
+              headers: const [
+                'Bedengan',
+                'Pokok',
+                'Bibit',
+                'Pupuk',
+                'Status',
+                'Panen (kg)',
+              ],
+              data: beds
+                  .map(
+                    (b) => [
+                      b.bedName,
+                      b.plantCount.toString(),
+                      b.seedVariety,
+                      b.fertilizerType.split('(').first.trim(),
+                      b.isHarvested ? 'Sudah Panen' : 'Belum Panen',
+                      b.isHarvested ? b.harvestKg.toStringAsFixed(1) : '-',
+                    ],
+                  )
+                  .toList(),
             ),
+            if (beds.where((b) => b.isHarvested).length >= 2) ...[
+              pw.SizedBox(height: 10),
+              ..._buildBedComparisonChartWidgets(
+                beds,
+                heading: 'Grafik Perbandingan Bedengan Siklus Ini',
+              ),
+            ],
           ],
           if (txPhotoCards.isNotEmpty) ...[
-            pw.SizedBox(height: 14),
+            pw.NewPage(),
             ..._buildPhotoGridWidgets(
               sectionTitle:
                   'Lampiran Dokumentasi Nota & Keuangan (${txPhotoCards.length} foto)',
@@ -217,9 +356,13 @@ class ExportService {
     required List<PestLog> pestLogs,
     List<PlantingBed> beds = const [],
     List<ActivityLogEntry> activityLogs = const [],
+    bool includePhotos = true,
+    String photoQuality = 'hemat',
   }) async {
     final doc = pw.Document();
+    final printedAt = _dateTimeFmt.format(DateTime.now());
     final financeSummary = ReportService.summarize(transactions);
+    final stdExpenses = groupExpensesStandard(transactions);
     final totalPlotsHa = plots.fold<double>(0, (sum, p) => sum + p.areaHa);
     final totalInventoryVal =
         inventoryItems.fold<double>(0, (sum, item) => sum + item.totalPriceIdr);
@@ -233,83 +376,122 @@ class ExportService {
     final plotMap = {for (final p in plots) p.id: p};
     final cycleMap = {for (final c in cycles) c.id: c};
 
-    // Muat & kompres semua dokumentasi foto secara otomatis (ringan untuk WhatsApp)
-    final profileImg = farmer.photoPath != null
-        ? await _loadCompressedPdfImage(farmer.photoPath!, maxWidth: 320)
+    final effectiveAreaHa =
+        totalPlotsHa > 0 ? totalPlotsHa : farmer.totalLandHa;
+    final estMinTon = 10.0 * effectiveAreaHa;
+    final estMaxTon = 15.0 * effectiveAreaHa;
+    final realTxKg = financeSummary.totalHarvestKg;
+    final realBedKg = beds.fold<double>(0, (s, b) => s + b.harvestKg);
+    final realHarvestKg = realTxKg > 0 ? realTxKg : realBedKg;
+    final realTon = realHarvestKg / 1000.0;
+    final achievementPct = estMinTon > 0 ? (realTon / estMinTon * 100) : 0.0;
+
+    final photoSpec = _resolvePhotoQuality(photoQuality);
+
+    final profileImg = (includePhotos && farmer.photoPath != null)
+        ? await _loadCompressedPdfImage(
+            farmer.photoPath!,
+            maxWidth: 320,
+            quality: photoSpec.quality,
+          )
         : null;
 
     final bedPhotoCards = <_PdfPhotoCard>[];
-    for (final b in beds) {
-      for (final att in b.allPhotos) {
-        final memImg = await _loadCompressedPdfImage(att.path);
-        if (memImg == null) continue;
-        final cap = att.caption.trim().isNotEmpty
-            ? att.caption.trim()
-            : '${b.seedVariety} • ${b.fertilizerType.split('(').first.trim()}';
-        bedPhotoCards.add(
-          _PdfPhotoCard(
-            title: '${b.bedName} (${b.plantCount} pkk)',
-            subtitle: '$cap • ${_dateFmt.format(att.takenAt)}',
-            image: memImg,
-          ),
-        );
-      }
-    }
-
     final txPhotoCards = <_PdfPhotoCard>[];
-    for (final tx in transactions) {
-      final txTitle = tx.isIncome && tx.salesChannel.isNotEmpty
-          ? tx.salesChannel
-          : tx.category;
-      for (final att in tx.photos) {
-        final memImg = await _loadCompressedPdfImage(att.path);
-        if (memImg == null) continue;
-        final cap = att.caption.trim().isNotEmpty
-            ? att.caption.trim()
-            : ReportService.formatRupiah(tx.amountIdr);
-        txPhotoCards.add(
-          _PdfPhotoCard(
-            title: '$txTitle (${tx.isIncome ? 'Masuk' : 'Biaya'})',
-            subtitle: '$cap • ${_dateFmt.format(att.takenAt)}',
-            image: memImg,
-          ),
-        );
-      }
-    }
-
     final invPhotoCards = <_PdfPhotoCard>[];
-    for (final item in inventoryItems) {
-      for (final att in item.allPhotos) {
-        final memImg = await _loadCompressedPdfImage(att.path);
-        if (memImg == null) continue;
-        final cap = att.caption.trim().isNotEmpty
-            ? att.caption.trim()
-            : '${item.quantity} unit • ${item.condition}';
-        invPhotoCards.add(
-          _PdfPhotoCard(
-            title: item.name,
-            subtitle: '$cap • ${_dateFmt.format(att.takenAt)}',
-            image: memImg,
-          ),
-        );
-      }
-    }
-
     final pestPhotoCards = <_PdfPhotoCard>[];
-    for (final log in pestLogs) {
-      for (final att in log.allPhotos) {
-        final memImg = await _loadCompressedPdfImage(att.path);
-        if (memImg == null) continue;
-        final cap = att.caption.trim().isNotEmpty
-            ? att.caption.trim()
-            : 'Label AI: ${log.aiLabel}';
-        pestPhotoCards.add(
-          _PdfPhotoCard(
-            title: log.suspectedPest,
-            subtitle: '$cap • ${_dateFmt.format(att.takenAt)}',
-            image: memImg,
-          ),
-        );
+
+    if (includePhotos) {
+      for (final b in beds) {
+        for (final att in b.allPhotos) {
+          final memImg = await _loadCompressedPdfImage(
+            att.path,
+            maxWidth: photoSpec.maxWidth,
+            quality: photoSpec.quality,
+          );
+          if (memImg == null) continue;
+          final cap = att.caption.trim().isNotEmpty
+              ? att.caption.trim()
+              : '${b.seedVariety} - ${b.fertilizerType.split('(').first.trim()}';
+          bedPhotoCards.add(
+            _PdfPhotoCard(
+              title: sanitizePdfText('${b.bedName} (${b.plantCount} pkk)'),
+              subtitle: sanitizePdfText('$cap | ${_dateFmt.format(att.takenAt)}'),
+              image: memImg,
+            ),
+          );
+        }
+      }
+
+      for (final tx in transactions) {
+        final txTitle = tx.isIncome && tx.salesChannel.isNotEmpty
+            ? tx.salesChannel
+            : tx.category;
+        for (final att in tx.photos) {
+          final memImg = await _loadCompressedPdfImage(
+            att.path,
+            maxWidth: photoSpec.maxWidth,
+            quality: photoSpec.quality,
+          );
+          if (memImg == null) continue;
+          final cap = att.caption.trim().isNotEmpty
+              ? att.caption.trim()
+              : ReportService.formatRupiah(tx.amountIdr);
+          txPhotoCards.add(
+            _PdfPhotoCard(
+              title: sanitizePdfText(
+                '$txTitle (${tx.isIncome ? 'Masuk' : 'Biaya'})',
+              ),
+              subtitle: sanitizePdfText('$cap | ${_dateFmt.format(att.takenAt)}'),
+              image: memImg,
+            ),
+          );
+        }
+      }
+
+      for (final item in inventoryItems) {
+        for (final att in item.allPhotos) {
+          final memImg = await _loadCompressedPdfImage(
+            att.path,
+            maxWidth: photoSpec.maxWidth,
+            quality: photoSpec.quality,
+          );
+          if (memImg == null) continue;
+          final cap = att.caption.trim().isNotEmpty
+              ? att.caption.trim()
+              : '${item.quantity} unit - ${item.condition}';
+          invPhotoCards.add(
+            _PdfPhotoCard(
+              title: sanitizePdfText(item.name),
+              subtitle: sanitizePdfText('$cap | ${_dateFmt.format(att.takenAt)}'),
+              image: memImg,
+            ),
+          );
+        }
+      }
+
+      for (final log in pestLogs) {
+        for (final att in log.allPhotos) {
+          final memImg = await _loadCompressedPdfImage(
+            att.path,
+            maxWidth: photoSpec.maxWidth,
+            quality: photoSpec.quality,
+          );
+          if (memImg == null) continue;
+          final labelTag = log.manualLabel.isNotEmpty
+              ? 'Label: ${log.manualLabel}'
+              : 'Pengamatan kebun';
+          final cap = att.caption.trim().isNotEmpty
+              ? att.caption.trim()
+              : labelTag;
+          pestPhotoCards.add(
+            _PdfPhotoCard(
+              title: sanitizePdfText(log.suspectedPest),
+              subtitle: sanitizePdfText('$cap | ${_dateFmt.format(att.takenAt)}'),
+              image: memImg,
+            ),
+          );
+        }
       }
     }
 
@@ -322,21 +504,22 @@ class ExportService {
     doc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(26),
+        margin: const pw.EdgeInsets.fromLTRB(26, 26, 26, 36),
+        footer: (ctx) => _pdfFooter(ctx, printedAt),
         build: (context) => [
           _pdfHeader(
             'LAPORAN AKHIR MENYELURUH SIKONG',
-            'Rekap Kebun, Keuangan, Grafik, Bedengan & Dokumentasi Foto | SiKong v1.4.0 | ${_dateTimeFmt.format(DateTime.now())}',
+            'Rekap Kebun, Keuangan, Bedengan & Dokumentasi | SiKong v${AppConfig.appVersion} | $printedAt',
           ),
-          pw.SizedBox(height: 14),
+          pw.SizedBox(height: 12),
           _sectionTitle('1. Profil Petani & Lahan'),
           if (profileImg != null)
             pw.Row(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
                 pw.Container(
-                  width: 74,
-                  height: 74,
+                  width: 72,
+                  height: 72,
                   margin: const pw.EdgeInsets.only(right: 10),
                   decoration: pw.BoxDecoration(
                     border: pw.Border.all(
@@ -396,8 +579,8 @@ class ExportService {
                 '${totalPlotsHa.toStringAsFixed(2)} ha (${plots.length} petak, ${cycles.length} siklus)',
               ],
             ]),
-          pw.SizedBox(height: 14),
-          _sectionTitle('2. Ringkasan Keuangan & Dokumentasi'),
+          pw.SizedBox(height: 12),
+          _sectionTitle('2. Ringkasan Keuangan & Estimasi vs Realisasi Panen'),
           _infoGrid([
             [
               'Total Modal / Biaya',
@@ -414,8 +597,12 @@ class ExportService {
               ReportService.formatRupiah(financeSummary.netProfit),
             ],
             [
-              'Total Panen',
-              '${financeSummary.totalHarvestKg.toStringAsFixed(0)} kg (${(financeSummary.totalHarvestKg / 1000).toStringAsFixed(2)} ton)',
+              'Estimasi Panen (Konservatif 10-15 ton/ha)',
+              '${estMinTon.toStringAsFixed(1)} - ${estMaxTon.toStringAsFixed(1)} ton (luas ${effectiveAreaHa.toStringAsFixed(2)} ha)',
+            ],
+            [
+              'Realisasi Panen Tercatat',
+              '${realHarvestKg.toStringAsFixed(0)} kg (${realTon.toStringAsFixed(2)} ton | ${achievementPct.toStringAsFixed(0)}% dari batas bawah estimasi)',
             ],
             [
               'Total Nilai Inventaris',
@@ -423,40 +610,55 @@ class ExportService {
             ],
             [
               'Total Nilai Stok Bibit',
-              '${ReportService.formatRupiah(totalSeedVal)} ($totalSeedQty bibit)',
+              '${ReportService.formatRupiah(totalSeedVal)} ($totalSeedQty stek)',
             ],
-            ['Catatan Hama / Foto AI', '${pestLogs.length} catatan'],
+            ['Catatan Hama & Penyakit', '${pestLogs.length} catatan'],
             [
               'Dokumentasi Foto Terlampir',
-              '$totalEmbeddedPhotos foto (terkompresi rapi)',
+              includePhotos
+                  ? '$totalEmbeddedPhotos foto (kualitas: ${photoQuality.toUpperCase()})'
+                  : 'Tidak disertakan (opsi tanpa foto)',
             ],
           ]),
+          pw.SizedBox(height: 12),
+          _sectionTitle('Rekap Biaya per Kategori'),
+          _styledTable(
+            headers: const ['Kelompok Biaya', 'Total (Rp)', 'Porsi'],
+            data: stdExpenses.entries.map((e) {
+              final pct = financeSummary.totalExpense > 0
+                  ? (e.value / financeSummary.totalExpense * 100).round()
+                  : 0;
+              return [
+                e.key,
+                ReportService.formatRupiah(e.value),
+                '$pct%',
+              ];
+            }).toList(),
+            columnWidths: const {
+              0: pw.FlexColumnWidth(2.4),
+              1: pw.FlexColumnWidth(1.6),
+              2: pw.FixedColumnWidth(55),
+            },
+          ),
           if (financeSummary.expenseByCategory.isNotEmpty) ...[
-            pw.SizedBox(height: 14),
+            pw.SizedBox(height: 12),
             ..._buildExpenseChartWidgets(
               financeSummary,
-              heading: 'Grafik Porsi Biaya Semua Siklus',
+              heading: 'Grafik Rincian Biaya Semua Siklus',
             ),
           ],
           if (cycles.isNotEmpty && transactions.isNotEmpty) ...[
-            pw.SizedBox(height: 14),
+            pw.SizedBox(height: 12),
             ..._buildCycleComparisonChartWidgets(cycles, transactions),
           ],
-          pw.SizedBox(height: 14),
+          pw.SizedBox(height: 12),
           _sectionTitle('3. Daftar Petak & Siklus Tanam'),
           if (cycles.isEmpty)
             pw.Text('Belum ada siklus tanam.',
                 style: const pw.TextStyle(fontSize: 9))
           else
-            pw.TableHelper.fromTextArray(
-              headerStyle: pw.TextStyle(
-                fontWeight: pw.FontWeight.bold,
-                color: PdfColors.white,
-                fontSize: 9,
-              ),
-              headerDecoration:
-                  pw.BoxDecoration(color: PdfColor.fromHex('#2E7D32')),
-              cellStyle: const pw.TextStyle(fontSize: 9),
+            _styledTable(
+              fontSize: 8.5,
               headers: const [
                 'Petak',
                 'Luas (ha)',
@@ -471,27 +673,20 @@ class ExportService {
                   plot?.name ?? '-',
                   (plot?.areaHa ?? 0).toStringAsFixed(2),
                   c.name,
-                  c.variety,
+                  AppConfig.cleanVarietyName(c.variety),
                   _dateFmt.format(c.plantingDate),
                   c.status.toUpperCase(),
                 ];
               }).toList(),
             ),
-          pw.SizedBox(height: 14),
+          pw.SizedBox(height: 12),
           _sectionTitle('4. Inventaris Barang'),
           if (inventoryItems.isEmpty)
             pw.Text('Belum ada data inventaris barang.',
                 style: const pw.TextStyle(fontSize: 9))
           else
-            pw.TableHelper.fromTextArray(
-              headerStyle: pw.TextStyle(
-                fontWeight: pw.FontWeight.bold,
-                color: PdfColors.white,
-                fontSize: 9,
-              ),
-              headerDecoration:
-                  pw.BoxDecoration(color: PdfColor.fromHex('#2E7D32')),
-              cellStyle: const pw.TextStyle(fontSize: 9),
+            _styledTable(
+              fontSize: 8.5,
               headers: const [
                 'Nama Barang',
                 'Kondisi',
@@ -521,21 +716,14 @@ class ExportService {
                 ],
               ],
             ),
-          pw.SizedBox(height: 14),
+          pw.SizedBox(height: 12),
           _sectionTitle('5. Stok Jenis Bibit'),
           if (seedStocks.isEmpty)
             pw.Text('Belum ada data jenis bibit.',
                 style: const pw.TextStyle(fontSize: 9))
           else
-            pw.TableHelper.fromTextArray(
-              headerStyle: pw.TextStyle(
-                fontWeight: pw.FontWeight.bold,
-                color: PdfColors.white,
-                fontSize: 9,
-              ),
-              headerDecoration:
-                  pw.BoxDecoration(color: PdfColor.fromHex('#2E7D32')),
-              cellStyle: const pw.TextStyle(fontSize: 9),
+            _styledTable(
+              fontSize: 8.5,
               headers: const [
                 'Jenis Bibit',
                 'Asal Bibit',
@@ -565,21 +753,14 @@ class ExportService {
                 ],
               ],
             ),
-          pw.SizedBox(height: 14),
+          pw.SizedBox(height: 12),
           _sectionTitle('6. Rincian Transaksi Keuangan (${transactions.length})'),
           if (transactions.isEmpty)
             pw.Text('Belum ada catatan transaksi keuangan.',
                 style: const pw.TextStyle(fontSize: 9))
           else
-            pw.TableHelper.fromTextArray(
-              headerStyle: pw.TextStyle(
-                fontWeight: pw.FontWeight.bold,
-                color: PdfColors.white,
-                fontSize: 8.5,
-              ),
-              headerDecoration:
-                  pw.BoxDecoration(color: PdfColor.fromHex('#2E7D32')),
-              cellStyle: const pw.TextStyle(fontSize: 8.5),
+            _styledTable(
+              fontSize: 8,
               headers: const [
                 'Tanggal',
                 'Siklus',
@@ -605,27 +786,21 @@ class ExportService {
               }).toList(),
             ),
           if (beds.isNotEmpty) ...[
-            pw.SizedBox(height: 14),
+            pw.SizedBox(height: 12),
             _sectionTitle(
-              '7. Uji Coba Bedengan & Perbandingan (${beds.length} bedengan)',
+              '7. Uji Coba Bedengan & Status Panen (${beds.length} bedengan)',
             ),
-            pw.TableHelper.fromTextArray(
-              headerStyle: pw.TextStyle(
-                fontWeight: pw.FontWeight.bold,
-                color: PdfColors.white,
-                fontSize: 8.5,
-              ),
-              headerDecoration:
-                  pw.BoxDecoration(color: PdfColor.fromHex('#2E7D32')),
-              cellStyle: const pw.TextStyle(fontSize: 8.5),
+            _styledTable(
+              fontSize: 7.8,
               headers: const [
                 'Bedengan',
                 'Pokok',
                 'Bibit',
                 'Pupuk',
+                'Status',
                 'Biaya',
                 'Panen (kg)',
-                'kg/Pokok',
+                'kg/Pkk',
                 'Laba Bersih',
               ],
               data: beds
@@ -635,6 +810,7 @@ class ExportService {
                       b.plantCount.toString(),
                       b.seedVariety,
                       b.fertilizerType.split('(').first.trim(),
+                      b.isHarvested ? 'Sudah Panen' : 'Belum Panen',
                       ReportService.formatRupiah(b.treatmentCostIdr),
                       b.isHarvested ? b.harvestKg.toStringAsFixed(1) : '-',
                       b.isHarvested ? b.kgPerPlant.toStringAsFixed(2) : '-',
@@ -645,7 +821,7 @@ class ExportService {
                   )
                   .toList(),
             ),
-            if (beds.any((b) => b.isHarvested)) ...[
+            if (beds.where((b) => b.isHarvested).length >= 2) ...[
               pw.SizedBox(height: 10),
               ..._buildBedComparisonChartWidgets(
                 beds,
@@ -653,20 +829,46 @@ class ExportService {
               ),
             ],
           ],
-          if (activityLogs.isNotEmpty) ...[
-            pw.SizedBox(height: 14),
-            _sectionTitle(
-              '8. Riwayat Aktivitas Terbaru (${activityLogs.take(40).length} entri)',
+          if (pestLogs.isNotEmpty) ...[
+            pw.SizedBox(height: 12),
+            _sectionTitle('8. Catatan Hama & Penyakit (${pestLogs.length})'),
+            _styledTable(
+              fontSize: 8,
+              headers: const [
+                'Tanggal',
+                'Dugaan Gejala',
+                'Label Manual',
+                'Bagian',
+                'Tindakan',
+                'Foto',
+              ],
+              data: pestLogs
+                  .map(
+                    (l) => [
+                      _dateFmt.format(l.observedAt),
+                      l.suspectedPest,
+                      l.manualLabel.isEmpty ? '-' : l.manualLabel,
+                      l.plantPart.isEmpty ? '-' : l.plantPart,
+                      l.actionTaken.isEmpty ? '-' : l.actionTaken,
+                      '${l.allPhotos.length}',
+                    ],
+                  )
+                  .toList(),
             ),
-            pw.TableHelper.fromTextArray(
-              headerStyle: pw.TextStyle(
-                fontWeight: pw.FontWeight.bold,
-                color: PdfColors.white,
-                fontSize: 8.5,
-              ),
-              headerDecoration:
-                  pw.BoxDecoration(color: PdfColor.fromHex('#2E7D32')),
-              cellStyle: const pw.TextStyle(fontSize: 8.5),
+          ],
+          if (activityLogs.isNotEmpty) ...[
+            pw.SizedBox(height: 12),
+            _sectionTitle(
+              '9. Riwayat Aktivitas Terbaru (${activityLogs.take(40).length} entri)',
+            ),
+            _styledTable(
+              fontSize: 7.5,
+              columnWidths: const {
+                0: pw.FixedColumnWidth(84),
+                1: pw.FixedColumnWidth(68),
+                2: pw.FlexColumnWidth(2.1),
+                3: pw.FlexColumnWidth(2.5),
+              },
               headers: const ['Waktu', 'Kategori', 'Aktivitas', 'Keterangan'],
               data: activityLogs
                   .take(40)
@@ -681,34 +883,35 @@ class ExportService {
                   .toList(),
             ),
           ],
-          if (bedPhotoCards.isNotEmpty ||
-              txPhotoCards.isNotEmpty ||
-              invPhotoCards.isNotEmpty ||
-              pestPhotoCards.isNotEmpty) ...[
-            pw.SizedBox(height: 16),
-            _sectionTitle('9. Lampiran Dokumentasi Foto Lengkap'),
+          if (includePhotos &&
+              (bedPhotoCards.isNotEmpty ||
+                  txPhotoCards.isNotEmpty ||
+                  invPhotoCards.isNotEmpty ||
+                  pestPhotoCards.isNotEmpty)) ...[
+            pw.NewPage(),
+            _sectionTitle('10. Lampiran Dokumentasi Foto Lengkap'),
             if (bedPhotoCards.isNotEmpty)
               ..._buildPhotoGridWidgets(
                 sectionTitle:
-                    '9A. Dokumentasi Perkembangan Bedengan (${bedPhotoCards.length} foto)',
+                    '10A. Dokumentasi Perkembangan Bedengan (${bedPhotoCards.length} foto)',
                 cards: bedPhotoCards,
               ),
             if (txPhotoCards.isNotEmpty)
               ..._buildPhotoGridWidgets(
                 sectionTitle:
-                    '9B. Dokumentasi Nota & Bukti Keuangan (${txPhotoCards.length} foto)',
+                    '10B. Dokumentasi Nota & Bukti Keuangan (${txPhotoCards.length} foto)',
                 cards: txPhotoCards,
               ),
             if (invPhotoCards.isNotEmpty)
               ..._buildPhotoGridWidgets(
                 sectionTitle:
-                    '9C. Dokumentasi Inventaris Barang (${invPhotoCards.length} foto)',
+                    '10C. Dokumentasi Inventaris Barang (${invPhotoCards.length} foto)',
                 cards: invPhotoCards,
               ),
             if (pestPhotoCards.isNotEmpty)
               ..._buildPhotoGridWidgets(
                 sectionTitle:
-                    '9D. Dokumentasi Hama, Penyakit & Dataset AI (${pestPhotoCards.length} foto)',
+                    '10D. Dokumentasi Pengamatan Hama & Penyakit (${pestPhotoCards.length} foto)',
                 cards: pestPhotoCards,
               ),
           ],
@@ -720,7 +923,7 @@ class ExportService {
   }
 
   // ---------------------------------------------------------------------------
-  // 3. EXCEL (.XLSX) LAPORAN AKHIR MENYELURUH (MULTI-SHEET MURNI DART)
+  // 3. EXCEL (.XLSX) LAPORAN AKHIR MENYELURUH (7 SHEET + FORMAT RUPIAH & HEADER TEBAL)
   // ---------------------------------------------------------------------------
   static Uint8List generateFullReportExcel({
     required FarmerProfile farmer,
@@ -734,6 +937,7 @@ class ExportService {
     List<ActivityLogEntry> activityLogs = const [],
   }) {
     final financeSummary = ReportService.summarize(transactions);
+    final stdExpenses = groupExpensesStandard(transactions);
     final totalPlotsHa = plots.fold<double>(0, (sum, p) => sum + p.areaHa);
     final totalInventoryVal =
         inventoryItems.fold<double>(0, (sum, item) => sum + item.totalPriceIdr);
@@ -744,109 +948,140 @@ class ExportService {
     final totalSeedQty =
         seedStocks.fold<int>(0, (sum, s) => sum + s.quantity);
 
-    final plotMap = {for (final p in plots) p.id: p};
     final cycleMap = {for (final c in cycles) c.id: c};
+    final effectiveHa = totalPlotsHa > 0 ? totalPlotsHa : farmer.totalLandHa;
 
-    final sheets = <({String name, List<List<Object?>> rows})>[
-      (
+    final sheets = <_XlsxSheetSpec>[
+      _XlsxSheetSpec(
         name: 'Ringkasan',
+        currencyColumns: const {1},
         rows: [
-          ['LAPORAN AKHIR SIKONG', ''],
-          ['Tanggal Ekspor', _dateTimeFmt.format(DateTime.now())],
+          ['Keterangan', 'Nilai'],
+          ['Aplikasi', 'SiKong v${AppConfig.appVersion}'],
+          ['Tanggal Cetak', _dateTimeFmt.format(DateTime.now())],
           ['Nama Petani', farmer.name],
-          ['Username', farmer.username],
           ['Kelompok Tani', farmer.farmerGroup],
           ['Desa / Wilayah', farmer.village],
           ['Luas Tanah Profil (ha)', farmer.totalLandHa],
           ['Total Luas Petak (ha)', totalPlotsHa],
-          ['Jumlah Petak', plots.length],
-          ['Jumlah Siklus Tanam', cycles.length],
-          ['Total Biaya / Modal (Rp)', financeSummary.totalExpense],
+          ['Jumlah Petak / Siklus', '${plots.length} petak / ${cycles.length} siklus'],
+          ['Estimasi Panen Konservatif (ton)', '${(10.0 * effectiveHa).toStringAsFixed(1)} - ${(15.0 * effectiveHa).toStringAsFixed(1)} ton'],
+          ['Realisasi Panen Tercatat (kg)', financeSummary.totalHarvestKg],
+          ['Total Modal / Biaya (Rp)', financeSummary.totalExpense],
           ['Total Pemasukan (Rp)', financeSummary.totalIncome],
           ['Untung / Rugi Bersih (Rp)', financeSummary.netProfit],
-          ['Total Panen (kg)', financeSummary.totalHarvestKg],
-          ['Total Unit Inventaris', totalInventoryQty],
+          ['Rekap Biaya - Bibit (Rp)', stdExpenses['Bibit'] ?? 0],
+          ['Rekap Biaya - Pupuk (Rp)', stdExpenses['Pupuk'] ?? 0],
+          ['Rekap Biaya - Tenaga Kerja (Rp)', stdExpenses['Tenaga Kerja'] ?? 0],
+          ['Rekap Biaya - Transportasi (Rp)', stdExpenses['Transportasi'] ?? 0],
+          ['Rekap Biaya - Lainnya (Rp)', stdExpenses['Lainnya'] ?? 0],
           ['Total Harga Inventaris (Rp)', totalInventoryVal],
-          ['Total Stok Bibit', totalSeedQty],
-          ['Total Nilai Bibit (Rp)', totalSeedVal],
-          ['Jumlah Catatan Hama/AI', pestLogs.length],
-          ['Jumlah Bedengan Uji Coba', beds.length],
-          ['Jumlah Riwayat Aktivitas', activityLogs.length],
+          ['Total Nilai Stok Bibit (Rp)', totalSeedVal],
+          ['Jumlah Bedengan', beds.length],
+          ['Jumlah Catatan Hama', pestLogs.length],
+          ['Jumlah Aktivitas', activityLogs.length],
         ],
       ),
-      (
+      _XlsxSheetSpec(
         name: 'Keuangan',
+        currencyColumns: const {7},
         rows: [
-          ['Tanggal', 'Siklus', 'Tipe', 'Kategori', 'Saluran Jual', 'Berat (kg)', 'Nominal (Rp)', 'Jml Foto', 'Catatan'],
-          ...transactions.map((tx) => [
-                _dateFmt.format(tx.txDate),
-                cycleMap[tx.cycleId]?.name ?? '-',
-                tx.isIncome ? 'Pemasukan' : 'Biaya',
-                tx.category,
-                tx.salesChannel,
-                tx.weightKg,
-                tx.amountIdr,
-                tx.photos.length,
-                tx.note,
-              ]),
+          [
+            'Tanggal',
+            'Siklus',
+            'Tipe',
+            'Kategori',
+            'Saluran Jual',
+            'Pembeli',
+            'Berat (kg)',
+            'Nominal (Rp)',
+            'Jml Foto',
+            'Catatan',
+          ],
+          ...transactions.map(
+            (tx) => [
+              _dateFmt.format(tx.txDate),
+              cycleMap[tx.cycleId]?.name ?? '-',
+              tx.isIncome ? 'Pemasukan' : 'Biaya',
+              tx.category,
+              tx.salesChannel,
+              tx.buyerName,
+              tx.weightKg,
+              tx.amountIdr,
+              tx.photos.length,
+              tx.note,
+            ],
+          ),
         ],
       ),
-      (
+      _XlsxSheetSpec(
         name: 'Inventaris',
+        currencyColumns: const {3, 4},
         rows: [
-          ['Nama Barang', 'Kondisi', 'Jumlah', 'Harga Satuan (Rp)', 'Subtotal (Rp)', 'Jml Foto', 'Catatan'],
-          ...inventoryItems.map((item) => [
-                item.name,
-                item.condition,
-                item.quantity,
-                item.priceIdr,
-                item.totalPriceIdr,
-                item.allPhotos.length,
-                item.note,
-              ]),
-          ['TOTAL HARGA INVENTARIS', '', totalInventoryQty, '', totalInventoryVal, '', ''],
+          [
+            'Nama Barang',
+            'Kondisi',
+            'Jumlah',
+            'Harga Satuan (Rp)',
+            'Subtotal (Rp)',
+            'Jml Foto',
+            'Catatan',
+          ],
+          ...inventoryItems.map(
+            (item) => [
+              item.name,
+              item.condition,
+              item.quantity,
+              item.priceIdr,
+              item.totalPriceIdr,
+              item.allPhotos.length,
+              item.note,
+            ],
+          ),
+          [
+            'TOTAL HARGA INVENTARIS',
+            '',
+            totalInventoryQty,
+            '',
+            totalInventoryVal,
+            '',
+            '',
+          ],
         ],
       ),
-      (
-        name: 'Jenis_Bibit',
+      _XlsxSheetSpec(
+        name: 'Bibit',
+        currencyColumns: const {3, 4},
         rows: [
-          ['Jenis Bibit', 'Jumlah Bibit', 'Asal Bibit', 'Harga Satuan (Rp)', 'Total Nilai (Rp)', 'Kondisi Bibit'],
-          ...seedStocks.map((s) => [
-                s.seedType,
-                s.quantity,
-                s.origin,
-                s.priceIdr,
-                s.totalPriceIdr,
-                s.condition,
-              ]),
+          [
+            'Jenis Bibit',
+            'Jumlah Bibit',
+            'Asal Bibit',
+            'Harga Satuan (Rp)',
+            'Total Nilai (Rp)',
+            'Kondisi Bibit',
+          ],
+          ...seedStocks.map(
+            (s) => [
+              s.seedType,
+              s.quantity,
+              s.origin,
+              s.priceIdr,
+              s.totalPriceIdr,
+              s.condition,
+            ],
+          ),
           ['TOTAL BIBIT', totalSeedQty, '', '', totalSeedVal, ''],
         ],
       ),
-      (
-        name: 'Petak_Siklus',
-        rows: [
-          ['Nama Petak', 'Luas (ha)', 'Jenis Tanah', 'pH', 'Nama Siklus', 'Varietas', 'Tanggal Tanam', 'Status'],
-          ...cycles.map((c) {
-            final plot = plotMap[c.plotId];
-            return [
-              plot?.name ?? '-',
-              plot?.areaHa ?? 0,
-              plot?.soilType ?? '-',
-              plot?.soilPh ?? '',
-              c.name,
-              c.variety,
-              _dateFmt.format(c.plantingDate),
-              c.status,
-            ];
-          }),
-        ],
-      ),
-      (
+      _XlsxSheetSpec(
         name: 'Bedengan',
+        currencyColumns: const {7, 10, 11},
         rows: [
           [
             'Periode',
             'Bedengan',
+            'Status',
             'Jml Pokok',
             'Bibit',
             'Perlakuan Pupuk',
@@ -859,34 +1094,74 @@ class ExportService {
             'Jml Foto',
             'Kualitas',
           ],
-          ...beds.map((b) => [
-                cycleMap[b.cycleId]?.name ?? '-',
-                b.bedName,
-                b.plantCount,
-                b.seedVariety,
-                b.fertilizerType,
-                b.fertilizerDetail,
-                b.treatmentCostIdr,
-                b.harvestKg,
-                b.isHarvested ? double.parse(b.kgPerPlant.toStringAsFixed(2)) : 0,
-                b.isHarvested ? b.costPerKg.round() : 0,
-                b.isHarvested ? b.netProfitIdr.round() : 0,
-                b.allPhotos.length,
-                b.qualityNote,
-              ]),
+          ...beds.map(
+            (b) => [
+              cycleMap[b.cycleId]?.name ?? '-',
+              b.bedName,
+              b.isHarvested ? 'Sudah Panen' : 'Belum Panen',
+              b.plantCount,
+              b.seedVariety,
+              b.fertilizerType,
+              b.fertilizerDetail,
+              b.treatmentCostIdr,
+              b.harvestKg,
+              b.isHarvested ? double.parse(b.kgPerPlant.toStringAsFixed(2)) : 0,
+              b.isHarvested ? b.costPerKg.round() : 0,
+              b.isHarvested ? b.netProfitIdr.round() : 0,
+              b.allPhotos.length,
+              b.qualityNote,
+            ],
+          ),
         ],
       ),
-      (
-        name: 'Riwayat_Aktivitas',
+      _XlsxSheetSpec(
+        name: 'Aktivitas',
+        currencyColumns: const {},
         rows: [
           ['Waktu', 'Kategori', 'Aksi', 'Aktivitas', 'Keterangan'],
-          ...activityLogs.map((a) => [
-                _dateTimeFmt.format(a.timestamp),
-                a.category,
-                a.action,
-                a.title,
-                a.detail,
-              ]),
+          ...activityLogs.map(
+            (a) => [
+              _dateTimeFmt.format(a.timestamp),
+              a.category.toUpperCase(),
+              a.action,
+              a.title,
+              a.detail,
+            ],
+          ),
+        ],
+      ),
+      _XlsxSheetSpec(
+        name: 'Hama',
+        currencyColumns: const {},
+        rows: [
+          [
+            'Tanggal',
+            'Siklus',
+            'Dugaan Gejala',
+            'Label Manual',
+            'Bagian Tanaman',
+            'Umur (HST)',
+            'Cuaca',
+            'Umur Gejala (hr)',
+            'Tindakan',
+            'Jml Foto',
+            'Catatan',
+          ],
+          ...pestLogs.map(
+            (l) => [
+              _dateFmt.format(l.observedAt),
+              cycleMap[l.cycleId]?.name ?? '-',
+              l.suspectedPest,
+              l.manualLabel.isEmpty ? '-' : l.manualLabel,
+              l.plantPart,
+              l.plantAgeDays,
+              l.weather,
+              l.symptomAgeDays,
+              l.actionTaken,
+              l.allPhotos.length,
+              l.note,
+            ],
+          ),
         ],
       ),
     ];
@@ -899,8 +1174,8 @@ class ExportService {
   // ---------------------------------------------------------------------------
   static Future<pw.MemoryImage?> _loadCompressedPdfImage(
     String path, {
-    int maxWidth = 640,
-    int quality = 72,
+    int maxWidth = 480,
+    int quality = 60,
   }) async {
     if (kIsWeb || path.trim().isEmpty) return null;
     try {
@@ -918,7 +1193,7 @@ class ExportService {
           return pw.MemoryImage(Uint8List.fromList(jpgBytes));
         }
       } catch (_) {
-        // Jika decode/resize gagal, gunakan bytes asli
+        // Fallback ke bytes asli
       }
       return pw.MemoryImage(rawBytes);
     } catch (_) {
@@ -998,14 +1273,16 @@ class ExportService {
                     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                     children: [
                       pw.Text(
-                        it.cycle.name,
+                        sanitizePdfText(it.cycle.name),
                         style: pw.TextStyle(
                           fontSize: 9,
                           fontWeight: pw.FontWeight.bold,
                         ),
                       ),
                       pw.Text(
-                        'Laba: ${ReportService.formatRupiah(it.summary.netProfit)}',
+                        sanitizePdfText(
+                          'Laba: ${ReportService.formatRupiah(it.summary.netProfit)}',
+                        ),
                         style: pw.TextStyle(
                           fontSize: 8.5,
                           fontWeight: pw.FontWeight.bold,
@@ -1044,7 +1321,7 @@ class ExportService {
   }) {
     final report = BedAnalysisService.analyze(beds);
     final harvested = report.harvestedBeds;
-    if (harvested.isEmpty) return const [];
+    if (harvested.length < 2) return const [];
 
     double maxKg = 0.1;
     double maxProfit = 1;
@@ -1064,7 +1341,7 @@ class ExportService {
           borderRadius: pw.BorderRadius.circular(5),
         ),
         child: pw.Text(
-          'Kesimpulan Kebun: ${report.recommendation}',
+          sanitizePdfText('Kesimpulan Kebun: ${report.recommendation}'),
           style: const pw.TextStyle(fontSize: 8.5),
         ),
       ),
@@ -1087,7 +1364,9 @@ class ExportService {
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
                   pw.Text(
-                    '${b.bedName} • ${b.seedVariety} • ${b.fertilizerType.split('(').first.trim()}',
+                    sanitizePdfText(
+                      '${b.bedName} - ${b.seedVariety} - ${b.fertilizerType.split('(').first.trim()}',
+                    ),
                     style: pw.TextStyle(
                       fontSize: 8.5,
                       fontWeight: pw.FontWeight.bold,
@@ -1127,8 +1406,9 @@ class ExportService {
     required String valueText,
     double labelWidth = 105,
   }) {
-    const trackWidth = 220.0;
-    final filledWidth = (trackWidth * ratio.clamp(0.0, 1.0)).clamp(2.0, trackWidth);
+    const trackWidth = 215.0;
+    final filledWidth =
+        (trackWidth * ratio.clamp(0.0, 1.0)).clamp(2.0, trackWidth);
     return pw.Padding(
       padding: const pw.EdgeInsets.symmetric(vertical: 2),
       child: pw.Row(
@@ -1136,7 +1416,7 @@ class ExportService {
           pw.SizedBox(
             width: labelWidth,
             child: pw.Text(
-              label,
+              sanitizePdfText(label),
               maxLines: 1,
               overflow: pw.TextOverflow.clip,
               style: const pw.TextStyle(fontSize: 8.5),
@@ -1167,7 +1447,7 @@ class ExportService {
           pw.SizedBox(width: 8),
           pw.Expanded(
             child: pw.Text(
-              valueText,
+              sanitizePdfText(valueText),
               textAlign: pw.TextAlign.right,
               style: pw.TextStyle(
                 fontSize: 8.5,
@@ -1180,94 +1460,109 @@ class ExportService {
     );
   }
 
+  /// Menampilkan maksimal 6 foto per halaman (2 baris x 3 kolom) dengan caption jelas.
   static List<pw.Widget> _buildPhotoGridWidgets({
     required String sectionTitle,
     required List<_PdfPhotoCard> cards,
   }) {
     if (cards.isEmpty) return const [];
     const perRow = 3;
-    final widgets = <pw.Widget>[
-      pw.Padding(
-        padding: const pw.EdgeInsets.only(top: 6, bottom: 6),
-        child: pw.Text(
-          sectionTitle,
-          style: pw.TextStyle(
-            fontSize: 10.5,
-            fontWeight: pw.FontWeight.bold,
-            color: PdfColor.fromHex('#2E7D32'),
-          ),
-        ),
-      ),
-    ];
+    const perPage = 6;
+    final widgets = <pw.Widget>[];
 
-    for (var i = 0; i < cards.length; i += perRow) {
-      final slice = cards.sublist(i, math.min(i + perRow, cards.length));
+    for (var pageStart = 0; pageStart < cards.length; pageStart += perPage) {
+      if (pageStart > 0) {
+        widgets.add(pw.NewPage());
+      }
+      final pageCards =
+          cards.sublist(pageStart, math.min(pageStart + perPage, cards.length));
+      final pageLabel = cards.length > perPage
+          ? '$sectionTitle (Bagian ${(pageStart ~/ perPage) + 1})'
+          : sectionTitle;
       widgets.add(
         pw.Padding(
-          padding: const pw.EdgeInsets.only(bottom: 8),
-          child: pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              for (var j = 0; j < perRow; j++) ...[
-                if (j > 0) pw.SizedBox(width: 8),
-                if (j < slice.length)
-                  pw.Expanded(
-                    child: pw.Container(
-                      decoration: pw.BoxDecoration(
-                        border: pw.Border.all(
-                          color: PdfColors.grey300,
-                          width: 0.7,
-                        ),
-                        borderRadius: pw.BorderRadius.circular(5),
-                      ),
-                      child: pw.Column(
-                        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-                        children: [
-                          pw.ClipRRect(
-                            horizontalRadius: 4,
-                            verticalRadius: 4,
-                            child: pw.Image(
-                              slice[j].image,
-                              height: 108,
-                              fit: pw.BoxFit.cover,
-                            ),
-                          ),
-                          pw.Padding(
-                            padding: const pw.EdgeInsets.all(5),
-                            child: pw.Column(
-                              crossAxisAlignment: pw.CrossAxisAlignment.start,
-                              children: [
-                                pw.Text(
-                                  slice[j].title,
-                                  maxLines: 1,
-                                  style: pw.TextStyle(
-                                    fontSize: 8,
-                                    fontWeight: pw.FontWeight.bold,
-                                  ),
-                                ),
-                                pw.SizedBox(height: 1),
-                                pw.Text(
-                                  slice[j].subtitle,
-                                  maxLines: 2,
-                                  style: const pw.TextStyle(
-                                    fontSize: 7,
-                                    color: PdfColors.grey700,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                else
-                  pw.Expanded(child: pw.SizedBox()),
-              ],
-            ],
+          padding: const pw.EdgeInsets.only(top: 4, bottom: 6),
+          child: pw.Text(
+            sanitizePdfText(pageLabel),
+            style: pw.TextStyle(
+              fontSize: 10.5,
+              fontWeight: pw.FontWeight.bold,
+              color: PdfColor.fromHex('#2E7D32'),
+            ),
           ),
         ),
       );
+
+      for (var i = 0; i < pageCards.length; i += perRow) {
+        final slice =
+            pageCards.sublist(i, math.min(i + perRow, pageCards.length));
+        widgets.add(
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(bottom: 10),
+            child: pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                for (var j = 0; j < perRow; j++) ...[
+                  if (j > 0) pw.SizedBox(width: 8),
+                  if (j < slice.length)
+                    pw.Expanded(
+                      child: pw.Container(
+                        decoration: pw.BoxDecoration(
+                          border: pw.Border.all(
+                            color: PdfColors.grey300,
+                            width: 0.7,
+                          ),
+                          borderRadius: pw.BorderRadius.circular(5),
+                        ),
+                        child: pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                          children: [
+                            pw.ClipRRect(
+                              horizontalRadius: 4,
+                              verticalRadius: 4,
+                              child: pw.Image(
+                                slice[j].image,
+                                height: 118,
+                                fit: pw.BoxFit.cover,
+                              ),
+                            ),
+                            pw.Padding(
+                              padding: const pw.EdgeInsets.all(6),
+                              child: pw.Column(
+                                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                                children: [
+                                  pw.Text(
+                                    sanitizePdfText(slice[j].title),
+                                    maxLines: 2,
+                                    style: pw.TextStyle(
+                                      fontSize: 8,
+                                      fontWeight: pw.FontWeight.bold,
+                                    ),
+                                  ),
+                                  pw.SizedBox(height: 2),
+                                  pw.Text(
+                                    sanitizePdfText(slice[j].subtitle),
+                                    maxLines: 2,
+                                    style: const pw.TextStyle(
+                                      fontSize: 7.2,
+                                      color: PdfColors.grey700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else
+                    pw.Expanded(child: pw.SizedBox()),
+                ],
+              ],
+            ),
+          ),
+        );
+      }
     }
 
     return widgets;
@@ -1276,6 +1571,56 @@ class ExportService {
   // ---------------------------------------------------------------------------
   // PDF WIDGET HELPERS
   // ---------------------------------------------------------------------------
+  static pw.Widget _pdfFooter(pw.Context ctx, String printedAt) {
+    return pw.Container(
+      margin: const pw.EdgeInsets.only(top: 8),
+      padding: const pw.EdgeInsets.only(top: 6),
+      decoration: const pw.BoxDecoration(
+        border: pw.Border(
+          top: pw.BorderSide(color: PdfColors.grey300, width: 0.6),
+        ),
+      ),
+      child: pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: [
+          pw.Text(
+            sanitizePdfText(
+              'SiKong v${AppConfig.appVersion} | Dicetak: $printedAt',
+            ),
+            style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600),
+          ),
+          pw.Text(
+            'Halaman ${ctx.pageNumber} dari ${ctx.pagesCount}',
+            style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static pw.Widget _styledTable({
+    required List<String> headers,
+    required List<List<String>> data,
+    double fontSize = 8.5,
+    Map<int, pw.TableColumnWidth>? columnWidths,
+  }) {
+    return pw.TableHelper.fromTextArray(
+      headerStyle: pw.TextStyle(
+        fontWeight: pw.FontWeight.bold,
+        color: PdfColors.white,
+        fontSize: fontSize,
+      ),
+      headerDecoration: pw.BoxDecoration(color: PdfColor.fromHex('#2E7D32')),
+      cellStyle: pw.TextStyle(fontSize: fontSize),
+      cellPadding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+      columnWidths: columnWidths,
+      headers: headers.map(sanitizePdfText).toList(),
+      data: data
+          .map((row) => row.map(sanitizePdfText).toList())
+          .toList(),
+    );
+  }
+
   static pw.Widget _pdfHeader(String title, String subtitle) {
     return pw.Container(
       width: double.infinity,
@@ -1288,17 +1633,17 @@ class ExportService {
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
           pw.Text(
-            title,
+            sanitizePdfText(title),
             style: pw.TextStyle(
               color: PdfColors.white,
-              fontSize: 16,
+              fontSize: 15,
               fontWeight: pw.FontWeight.bold,
             ),
           ),
           pw.SizedBox(height: 4),
           pw.Text(
-            subtitle,
-            style: const pw.TextStyle(color: PdfColors.white, fontSize: 9.5),
+            sanitizePdfText(subtitle),
+            style: const pw.TextStyle(color: PdfColors.white, fontSize: 9),
           ),
         ],
       ),
@@ -1307,11 +1652,11 @@ class ExportService {
 
   static pw.Widget _sectionTitle(String title) {
     return pw.Padding(
-      padding: const pw.EdgeInsets.only(bottom: 6),
+      padding: const pw.EdgeInsets.only(bottom: 5),
       child: pw.Text(
-        title,
+        sanitizePdfText(title),
         style: pw.TextStyle(
-          fontSize: 12,
+          fontSize: 11.5,
           fontWeight: pw.FontWeight.bold,
           color: PdfColor.fromHex('#1B5E20'),
         ),
@@ -1322,9 +1667,9 @@ class ExportService {
   static pw.Widget _infoGrid(List<List<String>> rows) {
     return pw.Table(
       border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
-      columnWidths: {
-        0: const pw.FlexColumnWidth(2),
-        1: const pw.FlexColumnWidth(3),
+      columnWidths: const {
+        0: pw.FlexColumnWidth(2.1),
+        1: pw.FlexColumnWidth(3.0),
       },
       children: rows
           .map(
@@ -1332,18 +1677,21 @@ class ExportService {
               children: [
                 pw.Container(
                   color: PdfColors.grey100,
-                  padding: const pw.EdgeInsets.all(6),
+                  padding: const pw.EdgeInsets.all(5.5),
                   child: pw.Text(
-                    r[0],
+                    sanitizePdfText(r[0]),
                     style: pw.TextStyle(
                       fontWeight: pw.FontWeight.bold,
-                      fontSize: 9.5,
+                      fontSize: 9,
                     ),
                   ),
                 ),
                 pw.Padding(
-                  padding: const pw.EdgeInsets.all(6),
-                  child: pw.Text(r[1], style: const pw.TextStyle(fontSize: 9.5)),
+                  padding: const pw.EdgeInsets.all(5.5),
+                  child: pw.Text(
+                    sanitizePdfText(r[1]),
+                    style: const pw.TextStyle(fontSize: 9),
+                  ),
                 ),
               ],
             ),
@@ -1358,17 +1706,20 @@ class ExportService {
       child: pw.Row(
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
         children: [
-          pw.Text(
-            label,
-            style: pw.TextStyle(
-              fontSize: 10.5,
-              fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+          pw.Expanded(
+            child: pw.Text(
+              sanitizePdfText(label),
+              style: pw.TextStyle(
+                fontSize: 9.5,
+                fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+              ),
             ),
           ),
+          pw.SizedBox(width: 8),
           pw.Text(
-            value,
+            sanitizePdfText(value),
             style: pw.TextStyle(
-              fontSize: 10.5,
+              fontSize: 9.5,
               fontWeight: pw.FontWeight.bold,
             ),
           ),
@@ -1378,11 +1729,9 @@ class ExportService {
   }
 
   // ---------------------------------------------------------------------------
-  // PURE-DART STANDARD .XLSX BUILDER (OFFICE OPEN XML + PKZIP STORED)
+  // PURE-DART STANDARD .XLSX BUILDER (OFFICE OPEN XML + STYLES + AUTO WIDTH)
   // ---------------------------------------------------------------------------
-  static Uint8List _buildXlsxBytes(
-    List<({String name, List<List<Object?>> rows})> sheets,
-  ) {
+  static Uint8List _buildXlsxBytes(List<_XlsxSheetSpec> sheets) {
     final files = <String, Uint8List>{};
 
     final sheetOverrides = StringBuffer();
@@ -1405,8 +1754,17 @@ class ExportService {
         'Target="worksheets/sheet$idx.xml"/>',
       );
       files['xl/worksheets/sheet$idx.xml'] =
-          Uint8List.fromList(utf8.encode(_buildWorksheetXml(sheets[i].rows)));
+          Uint8List.fromList(utf8.encode(_buildWorksheetXml(sheets[i])));
     }
+
+    final stylesRelId = 'rId${sheets.length + 1}';
+    workbookRels.writeln(
+      '  <Relationship Id="$stylesRelId" '
+      'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" '
+      'Target="styles.xml"/>',
+    );
+
+    files['xl/styles.xml'] = Uint8List.fromList(utf8.encode(_buildStylesXml()));
 
     files['[Content_Types].xml'] = Uint8List.fromList(
       utf8.encode(
@@ -1415,6 +1773,7 @@ class ExportService {
         '  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>\n'
         '  <Default Extension="xml" ContentType="application/xml"/>\n'
         '  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>\n'
+        '  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>\n'
         '$sheetOverrides'
         '</Types>\n',
       ),
@@ -1453,15 +1812,84 @@ class ExportService {
     return _encodeZipStored(files);
   }
 
-  static String _buildWorksheetXml(List<List<Object?>> rows) {
+  static String _buildStylesXml() {
+    // Style indices:
+    // 0 = Normal
+    // 1 = Bold header dengan latar hijau muda (#E8F5E9)
+    // 2 = Format Rupiah ("Rp "#,##0)
+    // 3 = Bold Rupiah (baris TOTAL)
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+        '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">\n'
+        '  <numFmts count="1">\n'
+        '    <numFmt numFmtId="164" formatCode="&quot;Rp &quot;#,##0"/>\n'
+        '  </numFmts>\n'
+        '  <fonts count="2">\n'
+        '    <font><sz val="10"/><name val="Calibri"/></font>\n'
+        '    <font><b/><sz val="10"/><name val="Calibri"/></font>\n'
+        '  </fonts>\n'
+        '  <fills count="3">\n'
+        '    <fill><patternFill patternType="none"/></fill>\n'
+        '    <fill><patternFill patternType="gray125"/></fill>\n'
+        '    <fill><patternFill patternType="solid"><fgColor rgb="FFE8F5E9"/><bgColor indexed="64"/></patternFill></fill>\n'
+        '  </fills>\n'
+        '  <borders count="1">\n'
+        '    <border><left/><right/><top/><bottom/><diagonal/></border>\n'
+        '  </borders>\n'
+        '  <cellStyleXfs count="1">\n'
+        '    <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>\n'
+        '  </cellStyleXfs>\n'
+        '  <cellXfs count="4">\n'
+        '    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>\n'
+        '    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>\n'
+        '    <xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>\n'
+        '    <xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/>\n'
+        '  </cellXfs>\n'
+        '</styleSheet>\n';
+  }
+
+  static String _buildWorksheetXml(_XlsxSheetSpec spec) {
+    final rows = spec.rows;
+    var maxCols = 0;
+    for (final row in rows) {
+      if (row.length > maxCols) maxCols = row.length;
+    }
+
+    // Hitung lebar kolom otomatis dari panjang isi setiap sel
+    final colWidths = List<double>.filled(maxCols, 10.0);
+    for (var r = 0; r < rows.length; r++) {
+      final row = rows[r];
+      for (var c = 0; c < row.length; c++) {
+        final v = row[c];
+        if (v == null) continue;
+        final textLen = v is num
+            ? (spec.currencyColumns.contains(c) ? 18 : v.toString().length + 4)
+            : v.toString().length + 3;
+        final w = textLen.toDouble().clamp(10.0, 44.0);
+        if (w > colWidths[c]) colWidths[c] = w;
+      }
+    }
+
     final buf = StringBuffer();
     buf.writeln('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
     buf.writeln(
       '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">',
     );
+    if (maxCols > 0) {
+      buf.writeln('  <cols>');
+      for (var c = 0; c < maxCols; c++) {
+        final colNum = c + 1;
+        buf.writeln(
+          '    <col min="$colNum" max="$colNum" width="${colWidths[c].toStringAsFixed(1)}" customWidth="1"/>',
+        );
+      }
+      buf.writeln('  </cols>');
+    }
     buf.writeln('  <sheetData>');
     for (var r = 0; r < rows.length; r++) {
       final rowNum = r + 1;
+      final isHeader = r == 0;
+      final firstCellText = rows[r].isNotEmpty ? '${rows[r][0] ?? ''}' : '';
+      final isTotalRow = firstCellText.startsWith('TOTAL');
       buf.write('    <row r="$rowNum">');
       final row = rows[r];
       for (var c = 0; c < row.length; c++) {
@@ -1469,10 +1897,22 @@ class ExportService {
         final val = row[c];
         if (val == null) continue;
         if (val is num) {
-          buf.write('<c r="$colRef" t="n"><v>$val</v></c>');
+          final isCurrency = spec.currencyColumns.contains(c) &&
+              !(spec.name == 'Ringkasan' &&
+                  !(firstCellText.contains('(Rp)') ||
+                      firstCellText.contains('Modal') ||
+                      firstCellText.contains('Pemasukan') ||
+                      firstCellText.contains('Untung')));
+          final styleId = isHeader
+              ? 1
+              : (isCurrency ? (isTotalRow ? 3 : 2) : 0);
+          buf.write('<c r="$colRef" s="$styleId" t="n"><v>$val</v></c>');
         } else {
+          final styleId = (isHeader || isTotalRow) ? 1 : 0;
           final text = _xmlEscape(val.toString());
-          buf.write('<c r="$colRef" t="inlineStr"><is><t>$text</t></is></c>');
+          buf.write(
+            '<c r="$colRef" s="$styleId" t="inlineStr"><is><t>$text</t></is></c>',
+          );
         }
       }
       buf.writeln('</row>');
@@ -1513,14 +1953,13 @@ class ExportService {
       final crc = _crc32(data);
       final size = data.length;
 
-      // Local File Header (30 bytes + name)
       final localHeader = ByteData(30);
       localHeader.setUint32(0, 0x04034b50, Endian.little);
-      localHeader.setUint16(4, 20, Endian.little); // version needed
-      localHeader.setUint16(6, 0, Endian.little); // flags
-      localHeader.setUint16(8, 0, Endian.little); // method: stored
-      localHeader.setUint16(10, 0, Endian.little); // mod time
-      localHeader.setUint16(12, 0x5421, Endian.little); // mod date
+      localHeader.setUint16(4, 20, Endian.little);
+      localHeader.setUint16(6, 0, Endian.little);
+      localHeader.setUint16(8, 0, Endian.little);
+      localHeader.setUint16(10, 0, Endian.little);
+      localHeader.setUint16(12, 0x5421, Endian.little);
       localHeader.setUint32(14, crc, Endian.little);
       localHeader.setUint32(18, size, Endian.little);
       localHeader.setUint32(22, size, Endian.little);
@@ -1531,7 +1970,6 @@ class ExportService {
       out.add(nameBytes);
       out.add(data);
 
-      // Central Directory Header (46 bytes + name)
       final cdHeader = ByteData(46);
       cdHeader.setUint32(0, 0x02014b50, Endian.little);
       cdHeader.setUint16(4, 20, Endian.little);
@@ -1561,7 +1999,6 @@ class ExportService {
     final cdBytes = centralDir.toBytes();
     out.add(cdBytes);
 
-    // End of Central Directory Record (22 bytes)
     final eocd = ByteData(22);
     eocd.setUint32(0, 0x06054b50, Endian.little);
     eocd.setUint16(4, 0, Endian.little);
@@ -1590,4 +2027,16 @@ class ExportService {
     }
     return (~crc) & 0xffffffff;
   }
+}
+
+class _XlsxSheetSpec {
+  final String name;
+  final List<List<Object?>> rows;
+  final Set<int> currencyColumns;
+
+  const _XlsxSheetSpec({
+    required this.name,
+    required this.rows,
+    this.currencyColumns = const {},
+  });
 }
