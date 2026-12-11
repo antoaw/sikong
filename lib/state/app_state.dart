@@ -2,11 +2,14 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
+import '../config/app_config.dart';
 import '../data/database_helper.dart';
 import '../models/models.dart';
+import '../services/backup_service.dart';
 import '../services/cloud_sync_service.dart';
 import '../services/notification_service.dart';
 import '../services/report_service.dart';
+import '../services/zip_backup_service.dart';
 
 class AppState extends ChangeNotifier {
   final DatabaseHelper _db = DatabaseHelper.instance;
@@ -32,8 +35,47 @@ class AppState extends ChangeNotifier {
   String supabaseAnonKey = '';
   String lastSyncedAt = '';
   int pendingSyncCount = 0;
+  bool syncAllowCellularPhotos = false;
+  List<String> syncConflictLog = [];
+
+  String lastBackupAt = '';
+  int unsavedSinceBackupCount = 0;
+
+  String pplName = '';
+  String pplPhone = '';
+  int datasetTargetPerClass = AppConfig.defaultDatasetTargetPerClass;
+  bool hidePhotoGuide = false;
+  bool notificationsEnabled = true;
 
   String? selectedCycleId;
+
+  int get daysSinceLastBackup {
+    if (lastBackupAt.isEmpty) return -1;
+    final dt = DateTime.tryParse(lastBackupAt);
+    if (dt == null) return -1;
+    return DateTime.now().difference(dt.toLocal()).inDays;
+  }
+
+  bool get shouldShowBackupReminder {
+    if (unsavedSinceBackupCount <= 0) return false;
+    if (lastBackupAt.isEmpty) return true;
+    return daysSinceLastBackup >= 14;
+  }
+
+  /// Cek apakah total pokok bedengan melebihi stok bibit tersedia.
+  ({int stock, int totalNeeded, int shortage}) checkSeedStockForBed({
+    required String cycleId,
+    required int newPlantCount,
+    String? editingBedId,
+  }) {
+    final existingNeeded = beds
+        .where((b) => b.cycleId == cycleId && b.id != editingBedId)
+        .fold<int>(0, (sum, b) => sum + b.plantCount);
+    final totalNeeded = existingNeeded + newPlantCount;
+    final stock = totalSeedQuantity;
+    final shortage = totalNeeded > stock ? totalNeeded - stock : 0;
+    return (stock: stock, totalNeeded: totalNeeded, shortage: shortage);
+  }
 
   static String hashPassword(String plain) {
     if (plain.isEmpty) return '';
@@ -147,6 +189,34 @@ class AppState extends ChangeNotifier {
     supabaseAnonKey = await _db.getSetting('supabase_anon_key');
     lastSyncedAt = await _db.getSetting('last_synced_at');
     pendingSyncCount = await _db.countPendingSyncRecords();
+    syncAllowCellularPhotos =
+        (await _db.getSetting('sync_allow_cellular_photos')) == '1';
+    final rawConflicts = await _db.getSetting('sync_conflict_log');
+    if (rawConflicts.isNotEmpty) {
+      try {
+        syncConflictLog = List<String>.from(jsonDecode(rawConflicts) as List);
+      } catch (_) {
+        syncConflictLog = [];
+      }
+    } else {
+      syncConflictLog = [];
+    }
+
+    lastBackupAt = await _db.getSetting('last_backup_at');
+    unsavedSinceBackupCount =
+        await _db.countRecordsUpdatedSince(lastBackupAt.isEmpty ? null : lastBackupAt);
+
+    pplName = await _db.getSetting('ppl_name');
+    pplPhone = await _db.getSetting('ppl_phone');
+    final targetStr = await _db.getSetting('dataset_target_per_class');
+    datasetTargetPerClass =
+        int.tryParse(targetStr) ?? AppConfig.defaultDatasetTargetPerClass;
+    if (datasetTargetPerClass < 5) {
+      datasetTargetPerClass = AppConfig.defaultDatasetTargetPerClass;
+    }
+    hidePhotoGuide = (await _db.getSetting('hide_photo_guide')) == '1';
+    final notifStr = await _db.getSetting('notifications_enabled');
+    notificationsEnabled = notifStr != '0';
 
     if (cycles.isEmpty) {
       selectedCycleId = null;
@@ -231,6 +301,7 @@ class AppState extends ChangeNotifier {
     await NotificationService.instance.syncAllTasks(
       tasks: tasks,
       cycleToPlotName: map,
+      globalEnabled: notificationsEnabled,
     );
   }
 
@@ -342,7 +413,7 @@ class AppState extends ChangeNotifier {
       id: _uuid.v4(),
       plotId: plot.id,
       name: name.trim(),
-      variety: variety.trim(),
+      variety: AppConfig.cleanVarietyName(variety),
       spacingRowCm: spacingRowCm,
       spacingColCm: spacingColCm,
       plantingDate:
@@ -401,7 +472,7 @@ class AppState extends ChangeNotifier {
   }) async {
     final updated = existing.copyWith(
       name: name.trim(),
-      variety: variety.trim(),
+      variety: AppConfig.cleanVarietyName(variety),
       spacingRowCm: spacingRowCm,
       spacingColCm: spacingColCm,
       plantingDate:
@@ -530,8 +601,16 @@ class AppState extends ChangeNotifier {
 
   // ---------------- SCHEDULE TASKS ----------------
 
-  Future<void> toggleTaskDone(ScheduleTask task) async {
-    final updated = task.copyWith(isDone: !task.isDone);
+  Future<void> toggleTaskDone(
+    ScheduleTask task, {
+    DateTime? completedAt,
+  }) async {
+    final nextDone = !task.isDone;
+    final updated = task.copyWith(
+      isDone: nextDone,
+      completedAt: nextDone ? (completedAt ?? DateTime.now()) : null,
+      clearCompletedAt: !nextDone,
+    );
     await _db.upsertTask(updated);
     await _recordActivity(
       category: 'jadwal',
@@ -627,6 +706,7 @@ class AppState extends ChangeNotifier {
     required double amountIdr,
     double weightKg = 0,
     String salesChannel = '',
+    String buyerName = '',
     required DateTime txDate,
     String note = '',
     List<PhotoAttachment> photos = const [],
@@ -640,6 +720,7 @@ class AppState extends ChangeNotifier {
       amountIdr: amountIdr,
       weightKg: weightKg,
       salesChannel: salesChannel,
+      buyerName: buyerName.trim(),
       txDate: txDate,
       note: note.trim(),
       photos: photos,
@@ -685,7 +766,12 @@ class AppState extends ChangeNotifier {
     required int matchScore,
     String? photoPath,
     List<PhotoAttachment>? photos,
-    required String aiLabel,
+    String aiLabel = '',
+    String manualLabel = '',
+    String plantPart = '',
+    int plantAgeDays = 0,
+    String weather = '',
+    int symptomAgeDays = 0,
     String actionTaken = '',
     String note = '',
   }) async {
@@ -703,18 +789,26 @@ class AppState extends ChangeNotifier {
       matchScore: matchScore,
       photoPath: resolvedPhotos.isNotEmpty ? resolvedPhotos.first.path : null,
       photos: resolvedPhotos,
-      aiLabel: aiLabel,
+      aiLabel: AppConfig.aiModelEnabled ? aiLabel : '',
+      manualLabel: manualLabel.trim(),
+      plantPart: plantPart.trim(),
+      plantAgeDays: plantAgeDays,
+      weather: weather.trim(),
+      symptomAgeDays: symptomAgeDays,
       actionTaken: actionTaken.trim(),
       note: note.trim(),
       updatedAt: now.toUtc().toIso8601String(),
     );
     await _db.insertPestLog(log);
+    final labelInfo = log.manualLabel.isNotEmpty
+        ? 'Label manual: ${log.manualLabel}'
+        : 'Tanpa label manual';
     await _recordActivity(
       category: 'hama',
       action: 'tambah',
       title: 'Catat hama/penyakit: $suspectedPest',
       detail:
-          'Label AI: $aiLabel${resolvedPhotos.isNotEmpty ? ' • ${resolvedPhotos.length} foto' : ''}',
+          '$labelInfo${resolvedPhotos.isNotEmpty ? ' • ${resolvedPhotos.length} foto' : ''}',
     );
     await refreshAll();
   }
@@ -923,16 +1017,69 @@ class AppState extends ChangeNotifier {
   Future<void> saveCloudConfig({
     required String url,
     required String anonKey,
+    bool? allowCellularPhotos,
   }) async {
     await _db.setSetting('supabase_url', url.trim());
     await _db.setSetting('supabase_anon_key', anonKey.trim());
+    if (allowCellularPhotos != null) {
+      await _db.setSetting(
+        'sync_allow_cellular_photos',
+        allowCellularPhotos ? '1' : '0',
+      );
+    }
+    await refreshAll();
+  }
+
+  Future<void> savePplContact({
+    required String name,
+    required String phone,
+  }) async {
+    await _db.setSetting('ppl_name', name.trim());
+    await _db.setSetting('ppl_phone', phone.trim());
+    await refreshAll();
+  }
+
+  Future<void> setDatasetTargetPerClass(int target) async {
+    final safe = target.clamp(5, 1000);
+    await _db.setSetting('dataset_target_per_class', safe.toString());
+    await refreshAll();
+  }
+
+  Future<void> setHidePhotoGuide(bool hide) async {
+    await _db.setSetting('hide_photo_guide', hide ? '1' : '0');
+    await refreshAll();
+  }
+
+  Future<void> setNotificationsEnabled(bool enabled) async {
+    await _db.setSetting('notifications_enabled', enabled ? '1' : '0');
+    notificationsEnabled = enabled;
+    await refreshAll();
+    await _syncNotifications();
+  }
+
+  Future<void> recordLastBackupNow() async {
+    await _db.setSetting('last_backup_at', DateTime.now().toUtc().toIso8601String());
+    await refreshAll();
+  }
+
+  /// Menghapus seluruh data uji (transaksi, inventaris, bibit, bedengan, aktivitas, hama & foto)
+  /// sambil mempertahankan data profil petani dan akun login.
+  Future<void> clearTestData() async {
+    await _db.clearTestData();
+    await BackupService.clearTestPhotoFolders();
+    await _recordActivity(
+      category: 'sistem',
+      action: 'hapus',
+      title: 'Hapus data uji (profil & akun dipertahankan)',
+    );
     await refreshAll();
   }
 
   Future<CloudSyncResult> syncToCloudNow() async {
-    final result = await CloudSyncService.pushPendingToSupabase(
+    final result = await CloudSyncService.syncWithSupabase(
       supabaseUrl: supabaseUrl,
       anonKey: supabaseAnonKey,
+      allowCellularPhotos: syncAllowCellularPhotos,
     );
     await _recordActivity(
       category: 'sistem',
@@ -948,12 +1095,58 @@ class AppState extends ChangeNotifier {
 
   Future<String> exportBackupJson() => _db.exportAllDataAsJson();
 
-  Future<int> restoreBackupJson(String jsonContent) async {
-    final count = await _db.importAllDataFromJson(jsonContent);
+  Future<({String filename, Uint8List bytes})> createFullZipBackup() async {
+    final dataMap = await _db.exportAllDataMap();
+    final zipBytes = await ZipBackupService.buildZipBackupBytes(dataMap);
+    final filename = ZipBackupService.buildBackupFileName();
+    await ZipBackupService.saveLocalZipBackup(
+      filename: filename,
+      bytes: zipBytes,
+    );
+    await recordLastBackupNow();
+    await _recordActivity(
+      category: 'sistem',
+      action: 'ekspor',
+      title: 'Cadangkan Data Lengkap (.zip)',
+      detail: filename,
+    );
+    await refreshAll();
+    return (filename: filename, bytes: zipBytes);
+  }
+
+  Future<int> restoreFromZipSummary(
+    BackupInspectionSummary summary, {
+    required bool overwrite,
+  }) async {
+    final resolvedMap = await ZipBackupService.materializeBackupPhotos(summary);
+    final count = await _db.importAllDataMap(
+      resolvedMap,
+      overwrite: overwrite,
+    );
     await _recordActivity(
       category: 'sistem',
       action: 'ubah',
-      title: 'Restore backup JSON ($count data)',
+      title:
+          'Pulihkan cadangan ZIP (${overwrite ? 'Timpa' : 'Gabungkan'} - $count data, ${summary.photoCount} foto)',
+    );
+    await refreshAll();
+    await _syncNotifications();
+    return count;
+  }
+
+  Future<int> restoreBackupJson(
+    String jsonContent, {
+    bool overwrite = false,
+  }) async {
+    final count = await _db.importAllDataFromJson(
+      jsonContent,
+      overwrite: overwrite,
+    );
+    await _recordActivity(
+      category: 'sistem',
+      action: 'ubah',
+      title:
+          'Restore backup (${overwrite ? 'Timpa' : 'Gabungkan'} • $count data)',
     );
     await refreshAll();
     await _syncNotifications();
