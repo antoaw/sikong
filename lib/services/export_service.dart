@@ -328,17 +328,19 @@ class ExportService {
               ),
             ],
           ],
-          if (txPhotoCards.isNotEmpty) ...[
-            pw.NewPage(),
-            ..._buildPhotoGridWidgets(
-              sectionTitle:
-                  'Lampiran Dokumentasi Nota & Keuangan (${txPhotoCards.length} foto)',
-              cards: txPhotoCards,
-            ),
-          ],
         ],
       ),
     );
+
+    if (txPhotoCards.isNotEmpty) {
+      _addPhotoPagesToDocument(
+        doc: doc,
+        printedAt: printedAt,
+        sectionTitle:
+            'Lampiran Dokumentasi Nota & Keuangan (${txPhotoCards.length} foto)',
+        cards: txPhotoCards,
+      );
+    }
 
     return doc.save();
   }
@@ -514,47 +516,60 @@ class ExportService {
           pw.SizedBox(height: 12),
           _sectionTitle('1. Profil Petani & Lahan'),
           if (profileImg != null)
-            pw.Row(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
+            pw.Table(
+              columnWidths: const {
+                0: pw.FixedColumnWidth(84),
+                1: pw.FlexColumnWidth(1),
+              },
               children: [
-                pw.Container(
-                  width: 72,
-                  height: 72,
-                  margin: const pw.EdgeInsets.only(right: 10),
-                  decoration: pw.BoxDecoration(
-                    border: pw.Border.all(
-                      color: PdfColor.fromHex('#2E7D32'),
-                      width: 1.5,
+                pw.TableRow(
+                  verticalAlignment: pw.TableCellVerticalAlignment.top,
+                  children: [
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.only(right: 10),
+                      child: pw.Container(
+                        width: 72,
+                        height: 72,
+                        decoration: pw.BoxDecoration(
+                          border: pw.Border.all(
+                            color: PdfColor.fromHex('#2E7D32'),
+                            width: 1.5,
+                          ),
+                          borderRadius: pw.BorderRadius.circular(8),
+                        ),
+                        child: pw.ClipRRect(
+                          horizontalRadius: 7,
+                          verticalRadius: 7,
+                          child: pw.Image(
+                            profileImg,
+                            width: 72,
+                            height: 72,
+                            fit: pw.BoxFit.cover,
+                          ),
+                        ),
+                      ),
                     ),
-                    borderRadius: pw.BorderRadius.circular(8),
-                  ),
-                  child: pw.ClipRRect(
-                    horizontalRadius: 7,
-                    verticalRadius: 7,
-                    child: pw.Image(profileImg, fit: pw.BoxFit.cover),
-                  ),
-                ),
-                pw.Expanded(
-                  child: _infoGrid([
-                    ['Nama Petani', farmer.name],
-                    ['Username', farmer.username],
-                    [
-                      'Kelompok Tani',
-                      farmer.farmerGroup.isEmpty ? '-' : farmer.farmerGroup,
-                    ],
-                    [
-                      'Desa / Wilayah',
-                      farmer.village.isEmpty ? '-' : farmer.village,
-                    ],
-                    [
-                      'Luas Tanah (Profil)',
-                      '${farmer.totalLandHa.toStringAsFixed(2)} ha',
-                    ],
-                    [
-                      'Total Luas Petak',
-                      '${totalPlotsHa.toStringAsFixed(2)} ha (${plots.length} petak, ${cycles.length} siklus)',
-                    ],
-                  ]),
+                    _infoGrid([
+                      ['Nama Petani', farmer.name],
+                      ['Username', farmer.username],
+                      [
+                        'Kelompok Tani',
+                        farmer.farmerGroup.isEmpty ? '-' : farmer.farmerGroup,
+                      ],
+                      [
+                        'Desa / Wilayah',
+                        farmer.village.isEmpty ? '-' : farmer.village,
+                      ],
+                      [
+                        'Luas Tanah (Profil)',
+                        '${farmer.totalLandHa.toStringAsFixed(2)} ha',
+                      ],
+                      [
+                        'Total Luas Petak',
+                        '${totalPlotsHa.toStringAsFixed(2)} ha (${plots.length} petak, ${cycles.length} siklus)',
+                      ],
+                    ]),
+                  ],
                 ),
               ],
             )
@@ -883,41 +898,48 @@ class ExportService {
                   .toList(),
             ),
           ],
-          if (includePhotos &&
-              (bedPhotoCards.isNotEmpty ||
-                  txPhotoCards.isNotEmpty ||
-                  invPhotoCards.isNotEmpty ||
-                  pestPhotoCards.isNotEmpty)) ...[
-            pw.NewPage(),
-            _sectionTitle('10. Lampiran Dokumentasi Foto Lengkap'),
-            if (bedPhotoCards.isNotEmpty)
-              ..._buildPhotoGridWidgets(
-                sectionTitle:
-                    '10A. Dokumentasi Perkembangan Bedengan (${bedPhotoCards.length} foto)',
-                cards: bedPhotoCards,
-              ),
-            if (txPhotoCards.isNotEmpty)
-              ..._buildPhotoGridWidgets(
-                sectionTitle:
-                    '10B. Dokumentasi Nota & Bukti Keuangan (${txPhotoCards.length} foto)',
-                cards: txPhotoCards,
-              ),
-            if (invPhotoCards.isNotEmpty)
-              ..._buildPhotoGridWidgets(
-                sectionTitle:
-                    '10C. Dokumentasi Inventaris Barang (${invPhotoCards.length} foto)',
-                cards: invPhotoCards,
-              ),
-            if (pestPhotoCards.isNotEmpty)
-              ..._buildPhotoGridWidgets(
-                sectionTitle:
-                    '10D. Dokumentasi Pengamatan Hama & Penyakit (${pestPhotoCards.length} foto)',
-                cards: pestPhotoCards,
-              ),
-          ],
         ],
       ),
     );
+
+    if (includePhotos) {
+      if (bedPhotoCards.isNotEmpty) {
+        _addPhotoPagesToDocument(
+          doc: doc,
+          printedAt: printedAt,
+          sectionTitle:
+              '10A. Dokumentasi Perkembangan Bedengan (${bedPhotoCards.length} foto)',
+          cards: bedPhotoCards,
+        );
+      }
+      if (txPhotoCards.isNotEmpty) {
+        _addPhotoPagesToDocument(
+          doc: doc,
+          printedAt: printedAt,
+          sectionTitle:
+              '10B. Dokumentasi Nota & Bukti Keuangan (${txPhotoCards.length} foto)',
+          cards: txPhotoCards,
+        );
+      }
+      if (invPhotoCards.isNotEmpty) {
+        _addPhotoPagesToDocument(
+          doc: doc,
+          printedAt: printedAt,
+          sectionTitle:
+              '10C. Dokumentasi Inventaris Barang (${invPhotoCards.length} foto)',
+          cards: invPhotoCards,
+        );
+      }
+      if (pestPhotoCards.isNotEmpty) {
+        _addPhotoPagesToDocument(
+          doc: doc,
+          printedAt: printedAt,
+          sectionTitle:
+              '10D. Dokumentasi Pengamatan Hama & Penyakit (${pestPhotoCards.length} foto)',
+          cards: pestPhotoCards,
+        );
+      }
+    }
 
     return doc.save();
   }
@@ -1250,68 +1272,64 @@ class ExportService {
 
     return [
       _sectionTitle('Grafik Perbandingan Modal vs Omzet Antar Siklus'),
-      pw.Container(
-        padding: const pw.EdgeInsets.all(10),
-        decoration: pw.BoxDecoration(
-          border: pw.Border.all(color: PdfColors.grey300),
-          borderRadius: pw.BorderRadius.circular(6),
-        ),
-        child: pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: items.map((it) {
-            final expRatio = (it.summary.totalExpense / maxVal).clamp(0.0, 1.0);
-            final incRatio = (it.summary.totalIncome / maxVal).clamp(0.0, 1.0);
-            final netColor = it.summary.netProfit >= 0
-                ? PdfColor.fromHex('#2E7D32')
-                : PdfColor.fromHex('#C62828');
-            return pw.Padding(
-              padding: const pw.EdgeInsets.only(bottom: 8),
-              child: pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
+      ...items.map((it) {
+        final expRatio = (it.summary.totalExpense / maxVal).clamp(0.0, 1.0);
+        final incRatio = (it.summary.totalIncome / maxVal).clamp(0.0, 1.0);
+        final netColor = it.summary.netProfit >= 0
+            ? PdfColor.fromHex('#2E7D32')
+            : PdfColor.fromHex('#C62828');
+        return pw.Container(
+          margin: const pw.EdgeInsets.only(bottom: 6),
+          padding: const pw.EdgeInsets.all(8),
+          decoration: pw.BoxDecoration(
+            border: pw.Border.all(color: PdfColors.grey300),
+            borderRadius: pw.BorderRadius.circular(5),
+          ),
+          child: pw.Column(
+            mainAxisSize: pw.MainAxisSize.min,
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
-                  pw.Row(
-                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                    children: [
-                      pw.Text(
-                        sanitizePdfText(it.cycle.name),
-                        style: pw.TextStyle(
-                          fontSize: 9,
-                          fontWeight: pw.FontWeight.bold,
-                        ),
-                      ),
-                      pw.Text(
-                        sanitizePdfText(
-                          'Laba: ${ReportService.formatRupiah(it.summary.netProfit)}',
-                        ),
-                        style: pw.TextStyle(
-                          fontSize: 8.5,
-                          fontWeight: pw.FontWeight.bold,
-                          color: netColor,
-                        ),
-                      ),
-                    ],
+                  pw.Text(
+                    sanitizePdfText(it.cycle.name),
+                    style: pw.TextStyle(
+                      fontSize: 9,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
                   ),
-                  pw.SizedBox(height: 3),
-                  _pdfBarRow(
-                    label: 'Modal',
-                    ratio: expRatio,
-                    barColor: PdfColor.fromHex('#FB8C00'),
-                    valueText: ReportService.formatRupiah(it.summary.totalExpense),
-                    labelWidth: 50,
-                  ),
-                  _pdfBarRow(
-                    label: 'Omzet',
-                    ratio: incRatio,
-                    barColor: PdfColor.fromHex('#2E7D32'),
-                    valueText: ReportService.formatRupiah(it.summary.totalIncome),
-                    labelWidth: 50,
+                  pw.Text(
+                    sanitizePdfText(
+                      'Laba: ${ReportService.formatRupiah(it.summary.netProfit)}',
+                    ),
+                    style: pw.TextStyle(
+                      fontSize: 8.5,
+                      fontWeight: pw.FontWeight.bold,
+                      color: netColor,
+                    ),
                   ),
                 ],
               ),
-            );
-          }).toList(),
-        ),
-      ),
+              pw.SizedBox(height: 3),
+              _pdfBarRow(
+                label: 'Modal',
+                ratio: expRatio,
+                barColor: PdfColor.fromHex('#FB8C00'),
+                valueText: ReportService.formatRupiah(it.summary.totalExpense),
+                labelWidth: 50,
+              ),
+              _pdfBarRow(
+                label: 'Omzet',
+                ratio: incRatio,
+                barColor: PdfColor.fromHex('#2E7D32'),
+                valueText: ReportService.formatRupiah(it.summary.totalIncome),
+                labelWidth: 50,
+              ),
+            ],
+          ),
+        );
+      }),
     ];
   }
 
@@ -1345,57 +1363,53 @@ class ExportService {
           style: const pw.TextStyle(fontSize: 8.5),
         ),
       ),
-      pw.Container(
-        padding: const pw.EdgeInsets.all(10),
-        decoration: pw.BoxDecoration(
-          border: pw.Border.all(color: PdfColors.grey300),
-          borderRadius: pw.BorderRadius.circular(6),
-        ),
-        child: pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: harvested.map((b) {
-            final kgRatio = (b.kgPerPlant / maxKg).clamp(0.0, 1.0);
-            final profitRatio =
-                (b.netProfitPerPlant.clamp(0, maxProfit) / maxProfit)
-                    .clamp(0.0, 1.0);
-            return pw.Padding(
-              padding: const pw.EdgeInsets.only(bottom: 7),
-              child: pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Text(
-                    sanitizePdfText(
-                      '${b.bedName} - ${b.seedVariety} - ${b.fertilizerType.split('(').first.trim()}',
-                    ),
-                    style: pw.TextStyle(
-                      fontSize: 8.5,
-                      fontWeight: pw.FontWeight.bold,
-                    ),
-                  ),
-                  pw.SizedBox(height: 2),
-                  _pdfBarRow(
-                    label: 'Bobot',
-                    ratio: kgRatio,
-                    barColor: PdfColor.fromHex('#1E88E5'),
-                    valueText: '${b.kgPerPlant.toStringAsFixed(2)} kg/pkk',
-                    labelWidth: 50,
-                  ),
-                  _pdfBarRow(
-                    label: 'Laba',
-                    ratio: profitRatio,
-                    barColor: b.netProfitPerPlant >= 0
-                        ? PdfColor.fromHex('#2E7D32')
-                        : PdfColor.fromHex('#C62828'),
-                    valueText:
-                        '${ReportService.formatRupiah(b.netProfitPerPlant)}/pkk',
-                    labelWidth: 50,
-                  ),
-                ],
+      ...harvested.map((b) {
+        final kgRatio = (b.kgPerPlant / maxKg).clamp(0.0, 1.0);
+        final profitRatio =
+            (b.netProfitPerPlant.clamp(0, maxProfit) / maxProfit)
+                .clamp(0.0, 1.0);
+        return pw.Container(
+          margin: const pw.EdgeInsets.only(bottom: 6),
+          padding: const pw.EdgeInsets.all(8),
+          decoration: pw.BoxDecoration(
+            border: pw.Border.all(color: PdfColors.grey300),
+            borderRadius: pw.BorderRadius.circular(5),
+          ),
+          child: pw.Column(
+            mainAxisSize: pw.MainAxisSize.min,
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Text(
+                sanitizePdfText(
+                  '${b.bedName} - ${b.seedVariety} - ${b.fertilizerType.split('(').first.trim()}',
+                ),
+                style: pw.TextStyle(
+                  fontSize: 8.5,
+                  fontWeight: pw.FontWeight.bold,
+                ),
               ),
-            );
-          }).toList(),
-        ),
-      ),
+              pw.SizedBox(height: 2),
+              _pdfBarRow(
+                label: 'Bobot',
+                ratio: kgRatio,
+                barColor: PdfColor.fromHex('#1E88E5'),
+                valueText: '${b.kgPerPlant.toStringAsFixed(2)} kg/pkk',
+                labelWidth: 50,
+              ),
+              _pdfBarRow(
+                label: 'Laba',
+                ratio: profitRatio,
+                barColor: b.netProfitPerPlant >= 0
+                    ? PdfColor.fromHex('#2E7D32')
+                    : PdfColor.fromHex('#C62828'),
+                valueText:
+                    '${ReportService.formatRupiah(b.netProfitPerPlant)}/pkk',
+                labelWidth: 50,
+              ),
+            ],
+          ),
+        );
+      }),
     ];
   }
 
@@ -1406,166 +1420,182 @@ class ExportService {
     required String valueText,
     double labelWidth = 105,
   }) {
-    const trackWidth = 215.0;
+    const trackWidth = 210.0;
     final filledWidth =
         (trackWidth * ratio.clamp(0.0, 1.0)).clamp(2.0, trackWidth);
     return pw.Padding(
       padding: const pw.EdgeInsets.symmetric(vertical: 2),
-      child: pw.Row(
+      child: pw.Table(
+        columnWidths: {
+          0: pw.FixedColumnWidth(labelWidth),
+          1: const pw.FixedColumnWidth(trackWidth + 12),
+          2: const pw.FlexColumnWidth(1),
+        },
         children: [
-          pw.SizedBox(
-            width: labelWidth,
-            child: pw.Text(
-              sanitizePdfText(label),
-              maxLines: 1,
-              overflow: pw.TextOverflow.clip,
-              style: const pw.TextStyle(fontSize: 8.5),
-            ),
-          ),
-          pw.SizedBox(width: 6),
-          pw.Container(
-            width: trackWidth,
-            height: 8,
-            decoration: pw.BoxDecoration(
-              color: PdfColors.grey200,
-              borderRadius: pw.BorderRadius.circular(3),
-            ),
-            child: pw.Align(
-              alignment: pw.Alignment.centerLeft,
-              child: ratio <= 0
-                  ? pw.SizedBox()
-                  : pw.Container(
-                      width: filledWidth,
-                      height: 8,
-                      decoration: pw.BoxDecoration(
-                        color: barColor,
-                        borderRadius: pw.BorderRadius.circular(3),
-                      ),
-                    ),
-            ),
-          ),
-          pw.SizedBox(width: 8),
-          pw.Expanded(
-            child: pw.Text(
-              sanitizePdfText(valueText),
-              textAlign: pw.TextAlign.right,
-              style: pw.TextStyle(
-                fontSize: 8.5,
-                fontWeight: pw.FontWeight.bold,
+          pw.TableRow(
+            verticalAlignment: pw.TableCellVerticalAlignment.middle,
+            children: [
+              pw.Text(
+                sanitizePdfText(label),
+                maxLines: 1,
+                overflow: pw.TextOverflow.clip,
+                style: const pw.TextStyle(fontSize: 8.5),
               ),
-            ),
+              pw.Padding(
+                padding: const pw.EdgeInsets.symmetric(horizontal: 6),
+                child: pw.Container(
+                  width: trackWidth,
+                  height: 8,
+                  decoration: pw.BoxDecoration(
+                    color: PdfColors.grey200,
+                    borderRadius: pw.BorderRadius.circular(3),
+                  ),
+                  child: pw.Align(
+                    alignment: pw.Alignment.centerLeft,
+                    child: ratio <= 0
+                        ? pw.SizedBox()
+                        : pw.Container(
+                            width: filledWidth,
+                            height: 8,
+                            decoration: pw.BoxDecoration(
+                              color: barColor,
+                              borderRadius: pw.BorderRadius.circular(3),
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+              pw.Text(
+                sanitizePdfText(valueText),
+                textAlign: pw.TextAlign.right,
+                style: pw.TextStyle(
+                  fontSize: 8.5,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  /// Menampilkan maksimal 6 foto per halaman (2 baris x 3 kolom) dengan caption jelas.
-  static List<pw.Widget> _buildPhotoGridWidgets({
+  /// Menambahkan halaman lampiran foto secara terpisah (maksimal 6 foto / halaman = 2x3).
+  static void _addPhotoPagesToDocument({
+    required pw.Document doc,
+    required String printedAt,
     required String sectionTitle,
     required List<_PdfPhotoCard> cards,
   }) {
-    if (cards.isEmpty) return const [];
+    if (cards.isEmpty) return;
     const perRow = 3;
     const perPage = 6;
-    final widgets = <pw.Widget>[];
 
     for (var pageStart = 0; pageStart < cards.length; pageStart += perPage) {
-      if (pageStart > 0) {
-        widgets.add(pw.NewPage());
-      }
       final pageCards =
           cards.sublist(pageStart, math.min(pageStart + perPage, cards.length));
       final pageLabel = cards.length > perPage
-          ? '$sectionTitle (Bagian ${(pageStart ~/ perPage) + 1})'
+          ? '$sectionTitle (Halaman ${(pageStart ~/ perPage) + 1})'
           : sectionTitle;
-      widgets.add(
-        pw.Padding(
-          padding: const pw.EdgeInsets.only(top: 4, bottom: 6),
-          child: pw.Text(
-            sanitizePdfText(pageLabel),
-            style: pw.TextStyle(
-              fontSize: 10.5,
-              fontWeight: pw.FontWeight.bold,
-              color: PdfColor.fromHex('#2E7D32'),
-            ),
-          ),
-        ),
-      );
 
+      final rowTables = <pw.Widget>[];
       for (var i = 0; i < pageCards.length; i += perRow) {
         final slice =
             pageCards.sublist(i, math.min(i + perRow, pageCards.length));
-        widgets.add(
+        rowTables.add(
           pw.Padding(
             padding: const pw.EdgeInsets.only(bottom: 10),
-            child: pw.Row(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
+            child: pw.Table(
+              columnWidths: const {
+                0: pw.FlexColumnWidth(1),
+                1: pw.FixedColumnWidth(8),
+                2: pw.FlexColumnWidth(1),
+                3: pw.FixedColumnWidth(8),
+                4: pw.FlexColumnWidth(1),
+              },
               children: [
-                for (var j = 0; j < perRow; j++) ...[
-                  if (j > 0) pw.SizedBox(width: 8),
-                  if (j < slice.length)
-                    pw.Expanded(
-                      child: pw.Container(
-                        decoration: pw.BoxDecoration(
-                          border: pw.Border.all(
-                            color: PdfColors.grey300,
-                            width: 0.7,
+                pw.TableRow(
+                  verticalAlignment: pw.TableCellVerticalAlignment.top,
+                  children: [
+                    for (var j = 0; j < perRow; j++) ...[
+                      if (j > 0) pw.SizedBox(width: 8),
+                      if (j < slice.length)
+                        pw.Container(
+                          decoration: pw.BoxDecoration(
+                            border: pw.Border.all(
+                              color: PdfColors.grey300,
+                              width: 0.7,
+                            ),
+                            borderRadius: pw.BorderRadius.circular(5),
                           ),
-                          borderRadius: pw.BorderRadius.circular(5),
-                        ),
-                        child: pw.Column(
-                          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-                          children: [
-                            pw.ClipRRect(
-                              horizontalRadius: 4,
-                              verticalRadius: 4,
-                              child: pw.Image(
-                                slice[j].image,
-                                height: 118,
-                                fit: pw.BoxFit.cover,
+                          child: pw.Column(
+                            mainAxisSize: pw.MainAxisSize.min,
+                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                            children: [
+                              pw.ClipRRect(
+                                horizontalRadius: 4,
+                                verticalRadius: 4,
+                                child: pw.Image(
+                                  slice[j].image,
+                                  width: 172,
+                                  height: 112,
+                                  fit: pw.BoxFit.cover,
+                                ),
                               ),
-                            ),
-                            pw.Padding(
-                              padding: const pw.EdgeInsets.all(6),
-                              child: pw.Column(
-                                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                                children: [
-                                  pw.Text(
-                                    sanitizePdfText(slice[j].title),
-                                    maxLines: 2,
-                                    style: pw.TextStyle(
-                                      fontSize: 8,
-                                      fontWeight: pw.FontWeight.bold,
+                              pw.Padding(
+                                padding: const pw.EdgeInsets.all(6),
+                                child: pw.Column(
+                                  mainAxisSize: pw.MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      pw.CrossAxisAlignment.start,
+                                  children: [
+                                    pw.Text(
+                                      sanitizePdfText(slice[j].title),
+                                      maxLines: 2,
+                                      style: pw.TextStyle(
+                                        fontSize: 8,
+                                        fontWeight: pw.FontWeight.bold,
+                                      ),
                                     ),
-                                  ),
-                                  pw.SizedBox(height: 2),
-                                  pw.Text(
-                                    sanitizePdfText(slice[j].subtitle),
-                                    maxLines: 2,
-                                    style: const pw.TextStyle(
-                                      fontSize: 7.2,
-                                      color: PdfColors.grey700,
+                                    pw.SizedBox(height: 2),
+                                    pw.Text(
+                                      sanitizePdfText(slice[j].subtitle),
+                                      maxLines: 2,
+                                      style: const pw.TextStyle(
+                                        fontSize: 7.2,
+                                        color: PdfColors.grey700,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    )
-                  else
-                    pw.Expanded(child: pw.SizedBox()),
-                ],
+                            ],
+                          ),
+                        )
+                      else
+                        pw.SizedBox(),
+                    ],
+                  ],
+                ),
               ],
             ),
           ),
         );
       }
-    }
 
-    return widgets;
+      doc.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.fromLTRB(26, 26, 26, 36),
+          footer: (ctx) => _pdfFooter(ctx, printedAt),
+          build: (ctx) => [
+            _sectionTitle(pageLabel),
+            pw.SizedBox(height: 4),
+            ...rowTables,
+          ],
+        ),
+      );
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1703,25 +1733,30 @@ class ExportService {
   static pw.Widget _summaryRow(String label, String value, {bool bold = false}) {
     return pw.Padding(
       padding: const pw.EdgeInsets.symmetric(vertical: 2),
-      child: pw.Row(
-        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+      child: pw.Table(
+        columnWidths: const {
+          0: pw.FlexColumnWidth(2.2),
+          1: pw.FlexColumnWidth(1.3),
+        },
         children: [
-          pw.Expanded(
-            child: pw.Text(
-              sanitizePdfText(label),
-              style: pw.TextStyle(
-                fontSize: 9.5,
-                fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+          pw.TableRow(
+            children: [
+              pw.Text(
+                sanitizePdfText(label),
+                style: pw.TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+                ),
               ),
-            ),
-          ),
-          pw.SizedBox(width: 8),
-          pw.Text(
-            sanitizePdfText(value),
-            style: pw.TextStyle(
-              fontSize: 9.5,
-              fontWeight: pw.FontWeight.bold,
-            ),
+              pw.Text(
+                sanitizePdfText(value),
+                textAlign: pw.TextAlign.right,
+                style: pw.TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+            ],
           ),
         ],
       ),
