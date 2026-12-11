@@ -1,40 +1,17 @@
-# Miscellaneous
-*.class
-*.log
-*.pyc
-*.swp
-.DS_Store
-.atom/
-.buildlog/
-.history
-.svn/
-migrate_working_dir/
-
-# IntelliJ / Android Studio
-*.iml
-*.ipr
-*.iws
-.idea/
-
-# Flutter / Dart / Pub
+# Flutter / Dart
 .dart_tool/
+.packages
+build/
 .flutter-plugins
 .flutter-plugins-dependencies
-.pub-cache/
-.pub/
-/build/
 
-# Android generated
-**/android/**/gradle-wrapper.jar
-**/android/.gradle
-**/android/captures/
-**/android/gradlew
-**/android/gradlew.bat
-**/android/local.properties
-**/android/**/GeneratedPluginRegistrant.java
-**/android/key.properties
-*.jks
-*.keystore
+# Rahasia & konfigurasi lokal Supabase (jangan pernah di-commit!)
+.env
+*.env
+supabase_config.json
+lib/config/local_secrets.dart
 
-# Web / macOS / iOS / Linux / Windows generated builds
-/coverage/
+# Android / IDE
+android/local.properties
+.idea/
+*.iml
