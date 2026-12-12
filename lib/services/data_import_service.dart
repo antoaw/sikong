@@ -129,7 +129,10 @@ class DataImportService {
 
   /// Membaca tabel baris-kolom dari file `.csv` (mendukung pemisah `,` atau `;` dan tanda kutip).
   static List<List<String>> parseCsvTable(String content) {
-    final cleaned = content.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    var cleaned = content.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    if (cleaned.endsWith('\n')) {
+      cleaned = cleaned.substring(0, cleaned.length - 1);
+    }
     final lines = cleaned.split('\n');
     if (lines.isEmpty) return const [];
 
