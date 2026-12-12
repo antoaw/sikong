@@ -59,7 +59,7 @@ class NotificationService {
     bool globalEnabled = true,
   }) async {
     if (kIsWeb || !_initialized) return;
-    if (!globalEnabled || task.isDone || !task.notifyEnabled) {
+    if (!globalEnabled || task.isDone || task.isCancelled || !task.notifyEnabled) {
       await cancelTaskReminder(task.notificationId);
       return;
     }
@@ -132,7 +132,7 @@ class NotificationService {
   }) async {
     if (kIsWeb || !_initialized) return;
     for (final task in tasks) {
-      if (!globalEnabled || task.isDone || !task.notifyEnabled) {
+      if (!globalEnabled || task.isDone || task.isCancelled || !task.notifyEnabled) {
         await cancelTaskReminder(task.notificationId);
       } else {
         await scheduleTaskReminder(
