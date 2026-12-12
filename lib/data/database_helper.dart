@@ -109,6 +109,7 @@ class DatabaseHelper {
         completed_at TEXT,
         notes TEXT,
         is_done INTEGER DEFAULT 0,
+        status TEXT DEFAULT 'pending',
         notify_enabled INTEGER DEFAULT 1,
         notification_id INTEGER NOT NULL,
         updated_at TEXT NOT NULL,
@@ -319,6 +320,22 @@ class DatabaseHelper {
     }
     if (oldVersion < 6) {
       await _migrateToV6(db);
+    }
+    if (oldVersion < 7) {
+      await _migrateToV7(db);
+    }
+  }
+
+  Future<void> _migrateToV7(Database db) async {
+    final cols = await db.rawQuery('PRAGMA table_info(schedule_tasks)');
+    final colNames = cols.map((c) => c['name'] as String).toSet();
+    if (!colNames.contains('status')) {
+      await db.execute(
+        "ALTER TABLE schedule_tasks ADD COLUMN status TEXT DEFAULT 'pending'",
+      );
+      await db.execute(
+        "UPDATE schedule_tasks SET status = 'done' WHERE is_done = 1",
+      );
     }
   }
 
@@ -1093,6 +1110,49 @@ class DatabaseHelper {
       total += (res.first['c'] as num?)?.toInt() ?? 0;
     }
     return total;
+  }
+
+  /// Menyimpan daftar baris hasil impor dalam 1 transaksi atomik (semua sukses atau batal semua).
+  Future<int> importRowsAtomic(
+    String table,
+    List<Map<String, dynamic>> rows,
+  ) async {
+    if (rows.isEmpty) return 0;
+    final db = await database;
+    var inserted = 0;
+    await db.transaction((txn) async {
+      final colsInfo = await txn.rawQuery('PRAGMA table_info($table)');
+      final allowedCols = colsInfo.map((c) => c['name'] as String).toSet();
+      for (final row in rows) {
+        final filtered = <String, dynamic>{};
+        for (final kv in row.entries) {
+          if (allowedCols.contains(kv.key)) {
+            filtered[kv.key] = kv.value;
+          }
+        }
+        if (filtered.isEmpty) continue;
+        await txn.insert(
+          table,
+          filtered,
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+        inserted++;
+      }
+    });
+    return inserted;
+  }
+
+  /// Membatalkan hasil impor terakhir secara atomik berdasarkan daftar ID.
+  Future<int> deleteRowsByIds(String table, List<String> ids) async {
+    if (ids.isEmpty) return 0;
+    final db = await database;
+    var removed = 0;
+    await db.transaction((txn) async {
+      for (final id in ids) {
+        removed += await txn.delete(table, where: 'id = ?', whereArgs: [id]);
+      }
+    });
+    return removed;
   }
 
   /// Menghapus semua data uji (transaksi, inventaris, bibit, bedengan, aktivitas, hama)
