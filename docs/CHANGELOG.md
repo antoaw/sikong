@@ -1,5 +1,48 @@
 # Catatan Perubahan SiKong (CHANGELOG)
 
+## [1.6.0+7] — Navigasi 5 Menu + SCAN, Diagram Donut, Pratinjau & Cetak PDF, Bantuan, Glosarium, Template Excel & Kamera SCAN Tahap A
+
+### Fase 9 — Navigasi & Tata Letak Ramah Petani (Tanpa Mengurangi Fitur)
+- **Menu Bawah 5 Tombol**: `Beranda | Kebun | SCAN (tombol tengah besar & menonjol) | Uang | Lainnya` dengan area sentuh minimal 48dp, ikon selalu disertai teks, serta perilaku tombol kembali Android kembali ke Beranda.
+- **Pengelompokan Ulang Layar**:
+  - **Kebun**: Tab atas `Jadwal`, `Bedengan`, `Petak`, dan `Hitung Kebutuhan` (kalkulator bibit, pupuk & HOK).
+  - **Uang**: Tab atas `Transaksi`, `Panen`, `Inventaris`, `Bibit`, dan `Simulasi & Harga`.
+  - **Lainnya**: `Laporan dan Cetak`, `Cadangkan dan Pulihkan Data`, `Template dan Impor Data`, `Sinkronisasi Cloud`, `Panduan Penggunaan`, `Glosarium`, `Panduan Budidaya & Varietas`, `Kelompok Tani`, `Riwayat Aktivitas`, `Profil Petani dan Lahan`, dan `Pengaturan`.
+- **Migrasi Aman SQLite v7**: Menambahkan kolom `status` (`pending`/`done`/`cancelled`) pada tabel `schedule_tasks` tanpa merusak data lama.
+
+### Fase 10 — Diagram Lingkaran (Donut Chart) Progres Kegiatan & Biaya
+- **Beranda ("Progres Kegiatan")**: Donut chart 4 status (`Selesai` hijau, `Terlambat` merah, `Belum dikerjakan` abu-abu, `Dibatalkan` kuning bila ada) dengan persentase di tengah. Menekan irisan atau baris legenda membuka daftar kegiatan status tersebut dengan tombol cepat **"Tandai selesai"** (tetap menghormati dialog konfirmasi tanggal Fase 1). Dilengkapi 5 bar progres tahap budidaya (`Olah Lahan`, `Tanam`, `Pemupukan`, `Penyiangan`, `Panen`) dan kondisi kosong ramah.
+- **Donut di Layar Lain**: Versi ringkas di atas `Kebun > Jadwal`, donut **"Biaya per Kategori"** di `Uang > Transaksi`, serta donut progres foto dataset per kelas di `SCAN > Dataset Foto`.
+- **PDF Ramah Hitam-Putih**: Menyertakan diagram donut Progres Kegiatan & Biaya pada Ringkasan PDF dengan kode legenda `[S]/[T]/[B]/[1..5]` + angka agar tetap terbaca jelas saat dicetak hitam-putih.
+
+### Fase 11 — Pratinjau PDF, Cetak Printer & Pratinjau Excel
+- **Layar "Buat Laporan"** (`Lainnya > Laporan dan Cetak`): 10 centang bagian laporan, opsi foto (`Ya/Tidak` + `Hemat/Standar`), rentang tanggal (`Semua`, `Bulan Ini`, `Pilih Sendiri`), dan ukuran kertas (`A4` bawaan atau `F4/Folio`). Pilihan terakhir otomatis disimpan.
+- **Pratinjau PDF Layar Penuh**: Geser antar halaman, cubit untuk zoom, nomor halaman, indikator proses + tombol batal, serta 4 tombol: **Cetak** (dialog cetak Android), **Bagikan**, **Simpan** (`SiKong_Laporan_YYYYMMDD_HHmm.pdf` dengan penanganan izin aman), dan **Ubah Pengaturan**.
+- **Penanganan Foto Banyak**: Jika foto > 20 pada kualitas standar, kualitas otomatis diturunkan ke Hemat dengan pemberitahuan agar memori HP tidak penuh.
+- **Pratinjau Excel**: Menampilkan daftar 7 sheet beserta jumlah baris sebelum ekspor `.xlsx`.
+
+### Fase 12 — Panduan Penggunaan Offline & Tur Pertama
+- **Tur Pertama 5 Layar** yang dapat dilewati + tombol **"Ulangi Tur"** di `Lainnya > Panduan Penggunaan`.
+- **Ikon `?`** di pojok kanan atas seluruh layar utama yang membuka panel bantuan kontekstual (fungsi layar, langkah bernomor, tips, dan tautan istilah Glosarium).
+- **Pusat Bantuan** (`assets/help/help_id.json`, 100% offline): pencarian, bagian *"Mulai dari Awal"*, panduan per fitur, 11 Tanya Jawab (FAQ) lengkap, dan tombol **"Unduh Panduan PDF"** untuk kelompok tani.
+
+### Fase 13 — Glosarium Istilah Pertanian & `GlossaryText`
+- **Glosarium A-Z** (`assets/glossary/glossary_id.json`, 54 istilah dalam 5 kategori): pencarian tidak peka huruf besar-kecil & mendukung singkatan (`HOK`, `HST`, `pH`, `HCN`, `PPL`).
+- **Widget `GlossaryText`**: Menandai istilah pertanian penting dengan garis bawah putus-putus di layar Jadwal, Kalkulator, Simulasi, Hama/SCAN, Bedengan, dan Laporan; mengetuknya menampilkan arti singkat, contoh, dan tombol **"Lihat di Glosarium"**.
+
+### Fase 14 — Template Excel & Impor Data (`.xlsx` / `.csv`)
+- **5 Jenis Data**: Inventaris, Bibit, Transaksi Keuangan, Bedengan, dan Panen di `Lainnya > Template dan Impor Data`.
+- **Template 3-Sheet** (`Petunjuk`, `Data` dengan 2 baris `CONTOH` yang otomatis dilewati saat impor, dan `Pilihan`) lengkap dengan dropdown validasi Excel (`<dataValidations>`) dan format tanggal `DD/MM/YYYY`.
+- **Impor Cerdas & Atomik**: Mendukung angka format Indonesia (`Rp 1.500.000`, `0,5`), validasi per baris dengan pesan bahasa Indonesia jelas, deteksi data ganda (lewati/tetap impor), tombol **"Unduh daftar error"** (`.xlsx`), simpan atomik dalam satu transaksi database, pencatatan di Riwayat Aktivitas, dan tombol **"Batalkan Impor Terakhir"**.
+
+### Fase 15 — Layar Kamera SCAN Tahap A (Tanpa AI, Siap TFLite)
+- **Kamera SCAN Layar Penuh**: Bingkai panduan sudut (corner brackets) + *"Arahkan ke bagian tanaman yang sakit"*, pemilih cepat bagian tanaman (`Daun`, `Batang`, `Akar/Umbi`, `Kebun`), tombol ambil foto besar, senter (flash), galeri, panduan foto, serta akses langsung ke `Diagnosa Gejala` & `Dataset Foto`.
+- **Cek Kualitas Foto Otomatis**: Deteksi gelap, silau/terlalu terang, dan buram (varians Laplacian) sebelum simpan dengan pilihan **"Ulangi"** atau **"Tetap pakai"**.
+- **Layar Hasil**: Pratinjau foto, **Label Manual** (tanpa label/persentase AI), centang gejala singkat (*"Ini hanya dugaan awal. Konfirmasi ke PPL."*), tombol Hubungi PPL, kompresi foto maksimal 1600 px, serta pelepasan `CameraController` saat keluar/latar belakang demi performa di HP spesifikasi rendah.
+- **Arsitektur Siap Masa Depan**: Interface `PestDetector` dengan `RuleBasedDetector` (aktif) dan placeholder `TfliteDetector` (nonaktif, dikendalikan `AppConfig.aiModelEnabled = false`).
+
+---
+
 ## [1.5.0+6] — Rilis Stabil Offline-First, Backup ZIP, Kalkulator Realistis & RLS Cloud
 
 ### Pemetaan Proyek (`docs/PROJECT_MAP.md`)
