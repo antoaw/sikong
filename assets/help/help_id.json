@@ -1,0 +1,261 @@
+{
+  "tour": [
+    {
+      "title": "Selamat Datang di SiKong",
+      "body": "SiKong adalah buku catatan kebun singkong yang bekerja 100% tanpa internet (offline). Catat petak, jadwal tanam, biaya, panen, hingga foto hama langsung di HP Anda.",
+      "icon": "eco"
+    },
+    {
+      "title": "Menu Bawah & Tombol SCAN",
+      "body": "Semua menu kini rapi di 5 tombol bawah: Beranda, Kebun, SCAN (tombol besar di tengah untuk memotret hama/penyakit), Uang, dan Lainnya.",
+      "icon": "qr_code_scanner"
+    },
+    {
+      "title": "Catat Biaya & Panen dengan Cepat",
+      "body": "Dari Beranda, ketuk tombol Catat Biaya atau Catat Panen. Contoh: beli pupuk Rp 450.000, lalu jual panen 1.000 kg x Rp 1.800 = Rp 1.800.000. Laba bersih langsung terhitung otomatis.",
+      "icon": "account_balance_wallet"
+    },
+    {
+      "title": "Jadwal & Diagram Progres",
+      "body": "Saat Anda membuat siklus tanam, jadwal olah lahan sampai panen dibuat otomatis. Pantau diagram lingkaran Progres Kegiatan di Beranda dan ketuk bagian mana saja untuk melihat daftarnya.",
+      "icon": "pie_chart"
+    },
+    {
+      "title": "Jangan Lupa Cadangkan Data",
+      "body": "Data disimpan di HP Anda. Buka Lainnya > Cadangkan dan Pulihkan Data untuk membuat file .zip lalu kirim ke WhatsApp pribadi atau Google Drive agar aman jika HP rusak atau hilang.",
+      "icon": "backup"
+    }
+  ],
+  "start_from_scratch": [
+    "Buka Lainnya > Profil Petani dan Lahan. Isi nama Anda, kelompok tani, kampung, luas lahan (misal 0,5 ha), dan nomor WhatsApp PPL setempat.",
+    "Buka Kebun > Petak. Pastikan petak kebun Anda benar, lalu buat Siklus Tanam baru dengan memilih tanggal tanam (H0).",
+    "Buka Kebun > Hitung Kebutuhan untuk melihat takaran bibit stek, pupuk (Urea, SP-36, KCl, dolomit), HOK, dan estimasi hasil panen.",
+    "Buka Kebun > Bedengan jika Anda ingin mencatat uji coba beda bibit atau beda pupuk (misal Bedengan 1 pakai kompos 100 pokok, Bedengan 2 tanpa pupuk 100 pokok).",
+    "Buka Kebun > Jadwal untuk melihat semua kegiatan kebun. Centang kegiatan yang sudah dikerjakan.",
+    "Buka Uang > Transaksi (atau tombol cepat Catat Biaya di Beranda) setiap kali keluar biaya bibit, pupuk, atau upah. Foto notanya agar tersimpan rapi.",
+    "Jika melihat daun bercak, kutu putih, atau serangan hama, tekan tombol SCAN besar di tengah bawah untuk memotret dengan panduan jarak 30 cm.",
+    "Saat panen, buka Uang > Panen (atau Catat Panen di Beranda), masukkan berat (kg), harga/kg, dan nama pembeli.",
+    "Buka Lainnya > Laporan dan Cetak untuk pratinjau PDF, cetak ke printer, atau bagikan ke grup WhatsApp kelompok tani.",
+    "Rutin buka Lainnya > Cadangkan dan Pulihkan Data setiap 2 minggu sekali."
+  ],
+  "screens": {
+    "beranda": {
+      "title": "Bantuan Layar Beranda",
+      "purpose": "Menampilkan ringkasan kondisi kebun, progres kegiatan dalam diagram lingkaran, status cadangan, dan 3 tombol cepat.",
+      "steps": [
+        "Pilih Petak & Siklus Aktif pada kotak pilihan di bagian atas.",
+        "Gunakan 3 tombol cepat: Catat Biaya, Catat Panen, atau Foto Hama (SCAN).",
+        "Ketuk salah satu warna atau baris legenda di diagram Progres Kegiatan untuk langsung membuka daftar kegiatan pada status tersebut.",
+        "Jika muncul peringatan cadangan > 14 hari, tekan tombol Cadangkan."
+      ],
+      "tips": "Pastikan siklus yang aktif di Beranda sudah benar, karena data di menu Kebun dan Uang mengikuti siklus yang sedang dipilih.",
+      "glossary_terms": ["Petak", "Siklus / Musim Tanam", "Laba bersih", "Cadangan (Backup)"]
+    },
+    "jadwal": {
+      "title": "Bantuan Kebun > Jadwal",
+      "purpose": "Mengatur jadwal kegiatan dari olah lahan (H-14) sampai panen (H+300) beserta pengingat notifikasi offline H-1 dan Hari H.",
+      "steps": [
+        "Lihat ringkasan progres di diagram lingkaran bagian atas.",
+        "Centang kotak di kiri kegiatan saat pekerjaan sudah selesai. Jika tanggal belum tiba, aplikasi akan meminta konfirmasi dan mencatat tanggal realisasi terpisah.",
+        "Ketuk sebuah jadwal untuk mengubah nama, kategori, atau tanggalnya.",
+        "Ketuk tombol titik tiga untuk mengedit, membatalkan, atau menghapus jadwal.",
+        "Tekan Tambah Jadwal di kanan bawah untuk membuat kegiatan sendiri."
+      ],
+      "tips": "Ikon lonceng di pojok atas mengatur hidup/matinya notifikasi pengingat lokal tanpa internet.",
+      "glossary_terms": ["Olah lahan", "Penyiangan", "Pupuk susulan", "HST"]
+    },
+    "bedengan": {
+      "title": "Bantuan Kebun > Bedengan",
+      "purpose": "Mencatat dan membandingkan perlakuan berbeda (misal beda bibit atau beda pupuk) pada tiap bedengan agar tahu cara paling hemat dan paling untung.",
+      "steps": [
+        "Tekan Tambah Bedengan, isi nama (misal Bedengan 1), jumlah pokok (misal 100), jenis bibit, dan perlakuan pupuk.",
+        "Tekan Hitung dari Stok Bibit atau Ambil dari Keuangan untuk mengisi biaya lebih cepat.",
+        "Unggah beberapa foto perkembangan (Baru tanam, Umur 3 bln, Panen) dan ketuk foto untuk melihat layar penuh.",
+        "Saat panen, tekan Catat Panen di kartu bedengan. Setelah minimal 2 bedengan punya data panen, buka tab Perbandingan Hasil."
+      ],
+      "tips": "Jika kebutuhan pokok melebihi stok bibit, aplikasi memberi peringatan tetapi tetap mengizinkan Anda menyimpan data.",
+      "glossary_terms": ["Bedengan", "Stek", "Kompos", "Pupuk kandang"]
+    },
+    "petak": {
+      "title": "Bantuan Kebun > Petak",
+      "purpose": "Mengelola daftar bidang lahan kebun (Petak) dan musim tanam (Siklus) di dalamnya.",
+      "steps": [
+        "Tekan Tambah Petak untuk menambahkan kebun baru beserta luas (ha) dan pH tanah.",
+        "Di dalam kartu petak, tekan Tambah Siklus untuk memulai musim tanam baru dan membuat jadwal otomatis.",
+        "Gunakan ikon pensil untuk Edit Siklus dan ikon tempat sampah merah untuk Hapus Siklus."
+      ],
+      "tips": "Satu petak bisa punya beberapa siklus tanam (misal Musim Tanam 1 2026, Musim Tanam 2 2027).",
+      "glossary_terms": ["Petak", "Siklus / Musim Tanam", "pH tanah", "Varietas"]
+    },
+    "kalkulator": {
+      "title": "Bantuan Kebun > Hitung Kebutuhan",
+      "purpose": "Menghitung kebutuhan bibit stek, pupuk (Urea, SP-36, KCl, dolomit, pupuk kandang), tenaga kerja (HOK), dan 3 skenario hasil panen.",
+      "steps": [
+        "Tekan Isi dari Petak di pojok atas atau ketik langsung luas lahan (misal 0,5 ha), pH tanah, dan jarak tanam (default 100x80 cm).",
+        "Buka bagian Ubah Dosis Pupuk & Parameter HOK per Ha jika ingin menyesuaikan dosis sesuai saran PPL.",
+        "Pilih skenario panen Konservatif (10-15 ton/ha), Normal (15-20 ton/ha), atau Optimis (20-25 ton/ha)."
+      ],
+      "tips": "Gunakan skenario Konservatif saat menyusun modal awal agar perhitungan kebun lebih aman.",
+      "glossary_terms": ["Stek", "Sulam", "Dolomit", "Urea", "SP-36", "KCl", "HOK"]
+    },
+    "transaksi": {
+      "title": "Bantuan Uang > Transaksi",
+      "purpose": "Mencatat semua pengeluaran biaya dan pemasukan kebun, melihat diagram Biaya per Kategori, dan membagikan laporan PDF ke WhatsApp.",
+      "steps": [
+        "Tekan Catat Biaya (oranye) untuk mencatat pengeluaran bibit, pupuk, tenaga kerja, atau transportasi.",
+        "Tekan Catat Panen (hijau) untuk mencatat hasil penjualan panen.",
+        "Unggah foto nota/struk di form transaksi agar jadi bukti rapi dan masuk ke laporan PDF.",
+        "Ketuk transaksi lama untuk mengedit atau melihat fotonya layar penuh."
+      ],
+      "tips": "Gunakan tombol Bagikan Laporan PDF ke WhatsApp untuk berdiskusi untung-rugi di grup kelompok tani.",
+      "glossary_terms": ["Omzet kotor", "Laba bersih", "Biaya proses"]
+    },
+    "panen": {
+      "title": "Bantuan Uang > Panen",
+      "purpose": "Mencatat khusus hasil panen singkong (berat kg, harga/kg, pembeli, jenis penjualan) yang otomatis masuk ke catatan Keuangan.",
+      "steps": [
+        "Tekan Catat Panen, masukkan berat panen (misal 1.000 kg) dan harga jual per kg (misal Rp 1.800).",
+        "Total pemasukan akan terhitung otomatis (Rp 1.800.000).",
+        "Isi nama pembeli/tengkulak dan jenis penjualan (Mentah, Keripik, atau Pakan/Silase).",
+        "Tambahkan foto hasil panen atau nota timbangan bila ada."
+      ],
+      "tips": "Semua catatan panen di sini otomatis menambah pemasukan di tab Transaksi dan Beranda.",
+      "glossary_terms": ["Umbi segar", "Tengkulak", "Omzet kotor"]
+    },
+    "inventaris": {
+      "title": "Bantuan Uang > Inventaris",
+      "purpose": "Mencatat daftar alat dan perlengkapan kebun (cangkul, sprayer, karung) beserta kondisi, foto, dan total nilainya.",
+      "steps": [
+        "Tekan Tambah Barang, isi nama barang, harga satuan, jumlah unit, dan kondisi.",
+        "Unggah satu atau beberapa foto kondisi alat.",
+        "Lihat total harga seluruh inventaris pada kartu hijau di bawah tabel."
+      ],
+      "tips": "Ketuk foto kecil di kolom Foto untuk memperbesar layar penuh.",
+      "glossary_terms": ["Inventaris"]
+    },
+    "bibit": {
+      "title": "Bantuan Uang > Bibit",
+      "purpose": "Mencatat stok stek bibit yang tersedia, asal bibit, harga per stek, dan kondisinya.",
+      "steps": [
+        "Tekan Tambah Bibit, isi jenis bibit, jumlah stek, harga/bibit (isi 0 jika dari kebun sendiri), asal, dan kondisi.",
+        "Stok bibit ini otomatis dipakai untuk mengecek kecukupan saat Anda membuat Bedengan."
+      ],
+      "tips": "Ambil stek hanya dari tanaman induk yang sehat dan bebas gejala virus mosaik.",
+      "glossary_terms": ["Stok bibit", "Stek", "Varietas"]
+    },
+    "simulasi": {
+      "title": "Bantuan Uang > Simulasi & Harga",
+      "purpose": "Membandingkan untung menjual umbi mentah, mengolah keripik, atau membuat pakan ternak/silase secara realistis, serta mencatat daftar harga pembeli.",
+      "steps": [
+        "Di tab Simulasi Olahan, isi volume panen (kg), harga mentah, risiko tak laku (default 10%), hari kerja sendiri, dan komponen biaya keripik.",
+        "Perhatikan laba sebelum & sesudah tenaga sendiri serta laba per jam kerja.",
+        "Buka tab Harga Pembeli untuk mencatat nama tengkulak, harga per kg, dan langsung kirim WhatsApp."
+      ],
+      "tips": "Sebelum produksi keripik besar, uji dulu skala kecil sekitar 50 kg untuk memastikan pasar dan rendemen.",
+      "glossary_terms": ["Rendemen", "Biaya proses", "PIRT", "HCN (asam sianida)", "Silase", "Tengkulak"]
+    },
+    "scan": {
+      "title": "Bantuan Layar SCAN & Hama",
+      "purpose": "Memotret gejala hama atau penyakit tanaman dengan kamera panduan, mengecek kejernihan foto otomatis, memberi Label Manual, dan melihat dugaan awal gejala.",
+      "steps": [
+        "Pilih bagian tanaman di bagian atas (Daun, Batang, Akar/Umbi, Kebun).",
+        "Arahkan gejala ke dalam bingkai sudut sekitar 30 cm dengan cahaya cukup, lalu tekan tombol potret besar (atau pilih dari Galeri).",
+        "Jika muncul peringatan terlalu gelap/terang/buram, pilih Ulangi agar foto jelas.",
+        "Pada layar hasil, pilih Label Manual, centang gejala yang terlihat, lalu tekan Simpan. Gunakan tombol Hubungi PPL untuk berkonsultasi."
+      ],
+      "tips": "Belum ada deteksi AI otomatis terpasang. Semua dugaan berdasarkan gejala yang Anda centang dan perlu dikonfirmasi ke PPL.",
+      "glossary_terms": ["Kamera SCAN", "Hama", "Penyakit", "Gejala", "PPL", "Dataset AI"]
+    },
+    "laporan": {
+      "title": "Bantuan Laporan & Cetak",
+      "purpose": "Memilih bagian laporan, melihat pratinjau PDF sebelum mencetak, mencetak ke printer, membagikan ke WhatsApp, atau mengekspor Excel 7 sheet.",
+      "steps": [
+        "Centang bagian laporan yang ingin ditampilkan (Profil, Keuangan, Bedengan, Foto, dll.).",
+        "Pilih rentang tanggal, ukuran kertas (A4 atau F4/Folio), serta opsi foto (Hemat/Standar).",
+        "Tekan Pratinjau PDF untuk melihat tampilan halaman penuh sebelum dicetak atau dibagikan.",
+        "Atau tekan Pratinjau Excel untuk melihat daftar sheet & jumlah baris lalu mengekspor file .xlsx."
+      ],
+      "tips": "Pilihan terakhir Anda otomatis tersimpan sehingga tidak perlu mengatur ulang tiap kali membuat laporan.",
+      "glossary_terms": ["Ekspor"]
+    },
+    "cadangan": {
+      "title": "Bantuan Cadangkan & Pulihkan Data",
+      "purpose": "Menyimpan salinan seluruh data kebun beserta foto ke satu file .zip agar aman jika HP rusak, hilang, atau ganti HP.",
+      "steps": [
+        "Tekan Cadangkan Data untuk membuat file SiKong_Backup_YYYYMMDD.zip lalu kirim ke WhatsApp sendiri atau simpan ke Google Drive.",
+        "Untuk memulihkan, tekan Pulihkan Data, pilih file .zip cadangan, periksa ringkasan jumlah petak/transaksi/foto, lalu pilih Gabungkan atau Timpa."
+      ],
+      "tips": "Lakukan cadangan rutin minimal setiap 2 minggu sekali atau setelah mencatat panen.",
+      "glossary_terms": ["Cadangan (Backup)", "Offline"]
+    },
+    "impor": {
+      "title": "Bantuan Template & Impor Data",
+      "purpose": "Memasukkan banyak data sekaligus (Inventaris, Bibit, Transaksi, Bedengan, Panen) dari file Excel (.xlsx) atau CSV menggunakan template resmi SiKong.",
+      "steps": [
+        "Tekan Unduh Template pada jenis data yang diinginkan (misal Inventaris).",
+        "Isi data Anda di sheet Data (jangan ubah judul kolom; baris bertanda CONTOH otomatis dilewati).",
+        "Tekan Impor Data, pilih file .xlsx atau .csv Anda, cek hasil validasi dan data ganda pada pratinjau.",
+        "Tekan Impor yang Valid Saja. Jika keliru, tekan Batalkan Impor Terakhir."
+      ],
+      "tips": "Angka format Indonesia seperti Rp 250.000 atau 1.500.000 dan tanggal DD/MM/YYYY didukung otomatis.",
+      "glossary_terms": ["Impor", "Ekspor"]
+    }
+  },
+  "faq": [
+    {
+      "q": "Apakah SiKong butuh internet?",
+      "a": "Tidak. Seluruh fitur inti SiKong (petak, jadwal, bedengan, keuangan, panen, kalkulator, kamera SCAN, laporan PDF/Excel, panduan, glosarium, dan cadangan .zip) berjalan 100% offline tanpa kuota internet. Internet hanya dibutuhkan bila Anda ingin mengirim file ke WhatsApp/Google Drive atau melakukan Sinkronisasi Cloud Supabase.",
+      "terms": ["Offline", "Sinkronisasi"]
+    },
+    {
+      "q": "Bagaimana jika HP rusak atau hilang?",
+      "a": "Karena SiKong menyimpan data di HP agar bisa dipakai offline, cadangkan data secara rutin lewat Lainnya > Cadangkan dan Pulihkan Data. Kirim file SiKong_Backup_YYYYMMDD.zip ke WhatsApp pribadi atau Google Drive. Jika ganti HP, pasang SiKong lalu pulihkan file .zip tersebut.",
+      "terms": ["Cadangan (Backup)"]
+    },
+    {
+      "q": "Bagaimana cara mencadangkan dan memulihkan data?",
+      "a": "Buka Lainnya > Cadangkan dan Pulihkan Data > tekan Cadangkan Data. Pilih WhatsApp atau Google Drive untuk menyimpan file .zip (berisi database + semua foto). Untuk memulihkan, tekan Pulihkan Data, pilih file .zip, cek ringkasan isinya, lalu pilih Gabungkan (menambah) atau Timpa (mengganti semua).",
+      "terms": ["Cadangan (Backup)"]
+    },
+    {
+      "q": "Kenapa laba bersih saya Rp 0?",
+      "a": "Laba bersih tampil Rp 0 jika Anda belum mencatat transaksi biaya maupun pemasukan panen pada siklus aktif. Tekan Catat Biaya atau Catat Panen di Beranda (atau di menu Uang > Transaksi), maka laba bersih akan langsung terhitung otomatis.",
+      "terms": ["Laba bersih", "Omzet kotor"]
+    },
+    {
+      "q": "Bagaimana mencatat biaya dan hasil panen?",
+      "a": "Dari Beranda, tekan tombol Catat Biaya untuk mencatat pengeluaran (bibit, pupuk, upah, transport) atau tekan Catat Panen (atau menu Uang > Panen) untuk mengisi berat (kg), harga/kg, pembeli, dan jenis penjualan. Anda juga bisa melampirkan foto nota atau hasil timbangan.",
+      "terms": ["Omzet kotor", "Umbi segar"]
+    },
+    {
+      "q": "Apa beda Petak, Siklus, dan Bedengan?",
+      "a": "Petak adalah bidang tanah kebun Anda (misal Kebun Utama 0,5 ha). Siklus adalah satu musim tanam dari tanam sampai panen di petak tersebut (misal Musim Tanam 1 2026). Bedengan adalah bagian kecil di dalam siklus untuk membandingkan beda bibit atau beda pupuk (misal Bedengan 1 pakai kompos 100 pokok vs Bedengan 2 tanpa pupuk).",
+      "terms": ["Petak", "Siklus / Musim Tanam", "Bedengan"]
+    },
+    {
+      "q": "Kenapa jadwal saya berstatus Terlambat?",
+      "a": "Status Terlambat (merah) muncul jika tanggal rencana kegiatan sudah lewat dari hari ini dan Anda belum mencentangnya sebagai Selesai. Jika pekerjaan sebenarnya sudah dilakukan, cukup ketuk kotak centang di jadwal tersebut untuk menandainya selesai.",
+      "terms": ["Olah lahan", "Penyiangan"]
+    },
+    {
+      "q": "Bagaimana memotret hama agar hasilnya bagus?",
+      "a": "Gunakan tombol SCAN di tengah menu bawah. Pegang HP sekitar 30 cm dari gejala, pastikan cahaya terang tanpa bayangan menutupi daun, fokuskan ke gejala di dalam bingkai sudut, potret daun bagian atas DAN bawah, serta hindari jari menutupi tanaman.",
+      "terms": ["Kamera SCAN", "Gejala", "Dataset AI"]
+    },
+    {
+      "q": "Apakah hasil Diagnosa Gejala pasti benar?",
+      "a": "Tidak. Hasil Diagnosa Gejala hanyalah dugaan awal berdasarkan tanda-tanda yang Anda centang, bukan kepastian akhir dan belum memakai deteksi AI otomatis. Selalu konfirmasikan ke Penyuluh Pertanian Lapangan (PPL) memakai tombol Hubungi PPL sebelum membeli obat atau pestisida.",
+      "terms": ["PPL", "Gejala", "Model TFLite"]
+    },
+    {
+      "q": "Bagaimana mencetak atau membagikan laporan?",
+      "a": "Buka Lainnya > Laporan dan Cetak. Centang bagian yang diinginkan, pilih ukuran kertas (A4 atau F4), lalu tekan Pratinjau PDF. Dari layar pratinjau Anda bisa langsung menekan Cetak (printer Wi-Fi/Bluetooth), Bagikan (WhatsApp/email), atau Simpan ke HP.",
+      "terms": ["Ekspor"]
+    },
+    {
+      "q": "Bagaimana menghapus data uji?",
+      "a": "Buka Lainnya > Pengaturan lalu tekan Hapus Data Uji. Aplikasi akan menyarankan Anda mencadangkan data dulu dan meminta konfirmasi ganda (ketik HAPUS). Semua transaksi, inventaris, bibit, bedengan, hama, aktivitas, dan foto uji akan dihapus, sedangkan profil petani dan akun login tetap aman.",
+      "terms": ["Cadangan (Backup)"]
+    }
+  ]
+}
