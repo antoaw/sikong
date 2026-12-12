@@ -46,6 +46,9 @@ class AppState extends ChangeNotifier {
   int datasetTargetPerClass = AppConfig.defaultDatasetTargetPerClass;
   bool hidePhotoGuide = false;
   bool notificationsEnabled = true;
+  bool hasSeenTour = true;
+  String reportPrefsJson = '';
+  Map<String, dynamic>? lastImportUndo;
 
   String? selectedCycleId;
 
@@ -217,6 +220,18 @@ class AppState extends ChangeNotifier {
     hidePhotoGuide = (await _db.getSetting('hide_photo_guide')) == '1';
     final notifStr = await _db.getSetting('notifications_enabled');
     notificationsEnabled = notifStr != '0';
+    hasSeenTour = (await _db.getSetting('tour_seen_v16')) == '1';
+    reportPrefsJson = await _db.getSetting('report_prefs_json');
+    final undoRaw = await _db.getSetting('last_import_undo');
+    if (undoRaw.isNotEmpty) {
+      try {
+        lastImportUndo = jsonDecode(undoRaw) as Map<String, dynamic>;
+      } catch (_) {
+        lastImportUndo = null;
+      }
+    } else {
+      lastImportUndo = null;
+    }
 
     if (cycles.isEmpty) {
       selectedCycleId = null;
@@ -608,6 +623,7 @@ class AppState extends ChangeNotifier {
     final nextDone = !task.isDone;
     final updated = task.copyWith(
       isDone: nextDone,
+      status: nextDone ? 'done' : 'pending',
       completedAt: nextDone ? (completedAt ?? DateTime.now()) : null,
       clearCompletedAt: !nextDone,
     );
@@ -618,6 +634,24 @@ class AppState extends ChangeNotifier {
       title: updated.isDone
           ? 'Selesai jadwal: ${task.title}'
           : 'Batal selesai jadwal: ${task.title}',
+    );
+    await refreshAll();
+    await _syncNotifications();
+  }
+
+  Future<void> setTaskCancelled(ScheduleTask task, bool cancelled) async {
+    final updated = task.copyWith(
+      isDone: false,
+      status: cancelled ? 'cancelled' : 'pending',
+      clearCompletedAt: true,
+    );
+    await _db.upsertTask(updated);
+    await _recordActivity(
+      category: 'jadwal',
+      action: 'ubah',
+      title: cancelled
+          ? 'Batalkan jadwal: ${task.title}'
+          : 'Aktifkan kembali jadwal: ${task.title}',
     );
     await refreshAll();
     await _syncNotifications();
@@ -1055,6 +1089,65 @@ class AppState extends ChangeNotifier {
     notificationsEnabled = enabled;
     await refreshAll();
     await _syncNotifications();
+  }
+
+  Future<void> markTourSeen({bool seen = true}) async {
+    await _db.setSetting('tour_seen_v16', seen ? '1' : '0');
+    hasSeenTour = seen;
+    notifyListeners();
+  }
+
+  Future<void> saveReportPrefs(Map<String, dynamic> prefs) async {
+    final raw = jsonEncode(prefs);
+    await _db.setSetting('report_prefs_json', raw);
+    reportPrefsJson = raw;
+    notifyListeners();
+  }
+
+  /// Menyimpan baris hasil impor secara atomik dan mencatat undo impor terakhir.
+  Future<int> commitAtomicImport({
+    required String table,
+    required String label,
+    required List<Map<String, dynamic>> rows,
+  }) async {
+    final inserted = await _db.importRowsAtomic(table, rows);
+    final ids = rows
+        .map((r) => (r['id'] as String?) ?? '')
+        .where((id) => id.isNotEmpty)
+        .toList();
+    final undoMeta = {
+      'table': table,
+      'label': label,
+      'ids': ids,
+      'count': inserted,
+      'timestamp': DateTime.now().toIso8601String(),
+    };
+    await _db.setSetting('last_import_undo', jsonEncode(undoMeta));
+    await _recordActivity(
+      category: 'sistem',
+      action: 'tambah',
+      title: 'Impor $label: $inserted baris',
+    );
+    await refreshAll();
+    return inserted;
+  }
+
+  Future<int> undoLastImport() async {
+    final undo = lastImportUndo;
+    if (undo == null) return 0;
+    final table = (undo['table'] as String?) ?? '';
+    final label = (undo['label'] as String?) ?? 'Data';
+    final ids = List<String>.from((undo['ids'] as List?) ?? const []);
+    if (table.isEmpty || ids.isEmpty) return 0;
+    final removed = await _db.deleteRowsByIds(table, ids);
+    await _db.setSetting('last_import_undo', '');
+    await _recordActivity(
+      category: 'sistem',
+      action: 'hapus',
+      title: 'Batalkan impor terakhir ($label: $removed baris)',
+    );
+    await refreshAll();
+    return removed;
   }
 
   Future<void> recordLastBackupNow() async {
