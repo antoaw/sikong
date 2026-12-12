@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:sikong/config/app_config.dart';
@@ -8,8 +9,15 @@ import 'package:sikong/services/bed_analysis_service.dart';
 import 'package:sikong/services/business_calculator_service.dart';
 import 'package:sikong/services/calculator_service.dart';
 import 'package:sikong/services/cloud_sync_service.dart';
+import 'package:sikong/services/data_import_service.dart';
 import 'package:sikong/services/diagnosis_service.dart';
+import 'package:sikong/services/excel_template_service.dart';
 import 'package:sikong/services/export_service.dart';
+import 'package:sikong/services/glossary_service.dart';
+import 'package:sikong/services/help_service.dart';
+import 'package:sikong/services/pest_detector_service.dart';
+import 'package:sikong/services/photo_quality_service.dart';
+import 'package:sikong/services/progress_analytics_service.dart';
 import 'package:sikong/services/schedule_service.dart';
 import 'package:sikong/services/zip_backup_service.dart';
 import 'package:sikong/utils/rupiah_input_formatter.dart';
@@ -562,6 +570,320 @@ void main() {
       final report = BedAnalysisService.analyze([b1, b2]);
       expect(report.highestProfitBed?.id, 'b-1');
       expect(report.mostCostEfficientBed?.id, 'b-2');
+    });
+  });
+
+  group('Fase 10: ProgressAnalyticsService (Donut Progres Kegiatan & Biaya)', () {
+    test('menghitung status selesai, terlambat, belum dikerjakan, batal & fase', () {
+      final now = DateTime(2026, 6, 15);
+      final iso = now.toUtc().toIso8601String();
+      final tasks = [
+        ScheduleTask(
+          id: 't1',
+          cycleId: 'c1',
+          title: 'Olah lahan & guludan',
+          category: 'persiapan',
+          dueDate: DateTime(2026, 5, 1),
+          isDone: true,
+          status: 'done',
+          notificationId: 1,
+          updatedAt: iso,
+        ),
+        ScheduleTask(
+          id: 't2',
+          cycleId: 'c1',
+          title: 'Tanam stek singkong',
+          category: 'tanam',
+          dueDate: DateTime(2026, 5, 15),
+          isDone: true,
+          status: 'done',
+          notificationId: 2,
+          updatedAt: iso,
+        ),
+        ScheduleTask(
+          id: 't3',
+          cycleId: 'c1',
+          title: 'Pupuk susulan 1',
+          category: 'pupuk',
+          dueDate: DateTime(2026, 6, 1), // lewat -> terlambat
+          isDone: false,
+          status: 'pending',
+          notificationId: 3,
+          updatedAt: iso,
+        ),
+        ScheduleTask(
+          id: 't4',
+          cycleId: 'c1',
+          title: 'Penyiangan bulan 2',
+          category: 'rawat',
+          dueDate: DateTime(2026, 7, 15), // masa depan -> belum dikerjakan
+          isDone: false,
+          status: 'pending',
+          notificationId: 4,
+          updatedAt: iso,
+        ),
+        ScheduleTask(
+          id: 't5',
+          cycleId: 'c1',
+          title: 'Kegiatan batal',
+          category: 'panen',
+          dueDate: DateTime(2026, 8, 1),
+          isDone: false,
+          status: 'cancelled',
+          notificationId: 5,
+          updatedAt: iso,
+        ),
+      ];
+
+      final sum = ProgressAnalyticsService.computeTaskProgress(tasks, now: now);
+      expect(sum.doneTasks.length, 2);
+      expect(sum.overdueTasks.length, 1);
+      expect(sum.pendingTasks.length, 1);
+      expect(sum.cancelledTasks.length, 1);
+      expect(sum.totalCount, 5);
+      expect(sum.donePercent, 40);
+
+      final olahPhase =
+          sum.phaseStats.firstWhere((p) => p.phaseName == 'Olah Lahan');
+      expect(olahPhase.percent, 100);
+    });
+
+    test('mengelompokkan biaya ke 5 kategori standar untuk donut chart', () {
+      final iso = DateTime.now().toUtc().toIso8601String();
+      final txs = [
+        FarmTransaction(
+          id: 'tx1',
+          cycleId: 'c1',
+          type: 'expense',
+          category: 'Bibit / Stek',
+          amountIdr: 500000,
+          txDate: DateTime(2026, 6, 1),
+          updatedAt: iso,
+        ),
+        FarmTransaction(
+          id: 'tx2',
+          cycleId: 'c1',
+          type: 'expense',
+          category: 'Pupuk & Dolomit',
+          amountIdr: 500000,
+          txDate: DateTime(2026, 6, 2),
+          updatedAt: iso,
+        ),
+      ];
+      final slices = ProgressAnalyticsService.computeExpenseByCategory(txs);
+      expect(slices.length, 2);
+      expect(slices.first.percent, 50);
+    });
+  });
+
+  group('Fase 11: ReportOptions (F4/A4, Donut PDF, Pratinjau Excel)', () {
+    test('menghasilkan PDF F4 dengan donut chart & ringkasan pratinjau Excel', () async {
+      final nowIso = DateTime.now().toUtc().toIso8601String();
+      final farmer = FarmerProfile(
+        id: 'f-1',
+        name: 'Pak Anto',
+        farmerGroup: 'Maju',
+        village: 'Dilang Puti',
+        timezone: 'Asia/Makassar',
+        updatedAt: nowIso,
+      );
+      final opts = const ReportOptions(
+        paperSize: 'F4',
+        includePhotos: false,
+        includeInventory: true,
+        includeSeeds: true,
+      );
+      final res = await ExportService.generateFullReportPdfWithResult(
+        farmer: farmer,
+        plots: const [],
+        cycles: const [],
+        transactions: const [],
+        inventoryItems: const [],
+        seedStocks: const [],
+        pestLogs: const [],
+        tasks: [
+          ScheduleTask(
+            id: 's1',
+            cycleId: 'c1',
+            title: 'Olah Lahan',
+            category: 'persiapan',
+            dueDate: DateTime(2026, 1, 1),
+            isDone: true,
+            status: 'done',
+            notificationId: 10,
+            updatedAt: nowIso,
+          ),
+        ],
+        options: opts,
+      );
+      expect(ascii.decode(res.bytes.sublist(0, 4)), '%PDF');
+      expect(res.downgradedPhotoQuality, isFalse);
+
+      final xlPreview = ExportService.buildExcelPreviewSummary(
+        transactions: const [],
+        inventoryItems: const [],
+        seedStocks: const [],
+        beds: const [],
+        activityLogs: const [],
+        pestLogs: const [],
+      );
+      expect(xlPreview.length, 7);
+      expect(xlPreview.first.sheetName, 'Ringkasan');
+    });
+  });
+
+  group('Fase 12 & 13: HelpService & GlossaryService (Offline JSON & PDF)', () {
+    test('memuat aset bantuan JSON & menghasilkan PDF panduan valid', () async {
+      final rawHelp = await File('assets/help/help_id.json').readAsString();
+      final bundle = HelpService.parseFromJson(rawHelp);
+      expect(bundle.tour.length, 5);
+      expect(bundle.faq.length, greaterThanOrEqualTo(11));
+      expect(bundle.screens.containsKey('beranda'), isTrue);
+      expect(bundle.screens.containsKey('scan'), isTrue);
+
+      final helpPdf = await HelpService.generateHelpGuidePdf(bundle);
+      expect(ascii.decode(helpPdf.sublist(0, 4)), '%PDF');
+    });
+
+    test('memuat glosarium JSON, urut A-Z, dan mencari singkatan tanpa peka huruf besar', () async {
+      final rawGlossary =
+          await File('assets/glossary/glossary_id.json').readAsString();
+      final entries = GlossaryService.parseFromJson(rawGlossary);
+      expect(entries.length, greaterThanOrEqualTo(50));
+
+      final hokResults = GlossaryService.search(entries, query: 'hok');
+      expect(hokResults.any((e) => e.term == 'HOK'), isTrue);
+
+      final hcnResults = GlossaryService.search(entries, query: 'hcn');
+      expect(hcnResults.any((e) => e.term.contains('HCN')), isTrue);
+
+      final pupukOnly = GlossaryService.search(
+        entries,
+        category: 'Tanah dan Pupuk',
+      );
+      expect(pupukOnly.every((e) => e.category == 'Tanah dan Pupuk'), isTrue);
+    });
+  });
+
+  group('Fase 14: ExcelTemplateService & DataImportService', () {
+    test('membuat template 3-sheet dengan dropdown & parsing angka/tanggal/CONTOH/ganda', () {
+      // 1. Uji pembuatan template 3 sheet + dataValidations
+      final tplBytes =
+          ExcelTemplateService.generateTemplateXlsx(ImportDataType.inventaris);
+      final tplText = utf8.decode(tplBytes, allowMalformed: true);
+      expect(tplText, contains('name="Petunjuk"'));
+      expect(tplText, contains('name="Data"'));
+      expect(tplText, contains('name="Pilihan"'));
+      expect(tplText, contains('<dataValidations'));
+
+      // 2. Uji parser angka Indonesia & tanggal
+      expect(DataImportService.parseIndonesianNumber('Rp 1.500.000'), 1500000);
+      expect(DataImportService.parseIndonesianNumber('0,5'), 0.5);
+      expect(DataImportService.parseIndonesianNumber('2.500,75'), 2500.75);
+      expect(
+        DataImportService.parseFlexibleDate('15/08/2026'),
+        DateTime(2026, 8, 15),
+      );
+
+      // 3. Uji impor CSV dengan baris CONTOH, baris kosong, baris error, dan data ganda
+      final existing = [
+        InventoryItem(
+          id: 'inv-old',
+          name: 'Cangkul',
+          priceIdr: 85000,
+          quantity: 2,
+          condition: 'Baik',
+          updatedAt: '2026-01-01T00:00:00Z',
+        ),
+      ];
+      const csv = 'nama,harga_satuan,jumlah,kondisi,catatan\n'
+          'CONTOH - Barang Contoh,50000,1,Baik,CONTOH\n'
+          ',,,,\n'
+          'Cangkul,Rp 85.000,2,Baik,Data ganda\n'
+          'Sprayer 16L,250.000,1,Cukup,Baru\n'
+          'Parang,-5000,abc,SalahKondisi,Error sengaja\n';
+
+      final preview = DataImportService.parseAndValidate(
+        type: ImportDataType.inventaris,
+        bytes: Uint8List.fromList(utf8.encode(csv)),
+        fileName: 'uji_inventaris.csv',
+        activeCycleId: 'c1',
+        existingInventory: existing,
+      );
+
+      expect(preview.skippedExampleCount, 1);
+      expect(preview.skippedEmptyCount, 1);
+      expect(preview.validRows.length, 2);
+      expect(preview.duplicateCount, 1);
+      expect(preview.errorRows.length, 1);
+      expect(preview.errorRows.first.errorReason, contains('Baris 6'));
+
+      // 4. Uji template XLSX langsung diparse (hanya 2 baris CONTOH -> 0 valid, 2 dilewati)
+      final parsedTpl = DataImportService.parseAndValidate(
+        type: ImportDataType.inventaris,
+        bytes: tplBytes,
+        fileName: 'Template_SiKong_Inventaris.xlsx',
+        activeCycleId: 'c1',
+      );
+      expect(parsedTpl.skippedExampleCount, 2);
+      expect(parsedTpl.validRows, isEmpty);
+      expect(parsedTpl.errorRows, isEmpty);
+    });
+  });
+
+  group('Fase 15: PhotoQualityService & PestDetector Architecture', () {
+    test('mendeteksi foto gelap, silau, buram vs tajam serta kompresi max 1600px', () {
+      // Foto gelap (semua piksel RGB 10,10,10)
+      final darkImg = img.Image(width: 80, height: 80);
+      img.fill(darkImg, color: img.ColorRgb8(10, 10, 10));
+      final darkRes = PhotoQualityService.analyzeImageBytes(
+        Uint8List.fromList(img.encodeJpg(darkImg)),
+      );
+      expect(darkRes.isTooDark, isTrue);
+      expect(darkRes.isOk, isFalse);
+
+      // Foto terlalu terang/silau (RGB 250,250,250)
+      final brightImg = img.Image(width: 80, height: 80);
+      img.fill(brightImg, color: img.ColorRgb8(250, 250, 250));
+      final brightRes = PhotoQualityService.analyzeImageBytes(
+        Uint8List.fromList(img.encodeJpg(brightImg)),
+      );
+      expect(brightRes.isTooBright, isTrue);
+      expect(brightRes.isOk, isFalse);
+
+      // Foto tajam pola papan catur kontras tinggi (kecerahan sedang, Laplacian tinggi)
+      final sharpImg = img.Image(width: 80, height: 80);
+      for (var y = 0; y < 80; y++) {
+        for (var x = 0; x < 80; x++) {
+          final isWhite = ((x ~/ 4) + (y ~/ 4)) % 2 == 0;
+          sharpImg.setPixelRgb(
+            x,
+            y,
+            isWhite ? 190 : 70,
+            isWhite ? 190 : 70,
+            isWhite ? 190 : 70,
+          );
+        }
+      }
+      final sharpRes = PhotoQualityService.analyzeImageBytes(
+        Uint8List.fromList(img.encodePng(sharpImg)),
+      );
+      expect(sharpRes.isOk, isTrue);
+      expect(sharpRes.isBlurry, isFalse);
+
+      // Uji arsitektur PestDetector: RuleBased aktif, Tflite nonaktif (aiModelEnabled=false)
+      expect(AppConfig.aiModelEnabled, isFalse);
+      final active = PestDetectorRegistry.activeDetector;
+      expect(active, isA<RuleBasedDetector>());
+      expect(const TfliteDetector().isActive, isFalse);
+      expect(
+        const TfliteDetector().detect(symptoms: const {'daun_bercak_kuning_kecil'}),
+        isEmpty,
+      );
+      expect(
+        active.detect(symptoms: const {'daun_bercak_kuning_kecil'}),
+        isNotEmpty,
+      );
     });
   });
 }
