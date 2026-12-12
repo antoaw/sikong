@@ -777,11 +777,11 @@ class _PestScreenState extends State<PestScreen> {
                   ],
                 ),
                 const SizedBox(height: 4),
-                Text(
+                const Text(
                   AppConfig.aiModelEnabled
                       ? 'Model deteksi lokal aktif.'
                       : 'Model deteksi otomatis belum dipasang. Foto diberi Label Manual oleh petani untuk bahan pelatihan di komputer.',
-                  style: const TextStyle(fontSize: 12, color: Colors.black54),
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
                 ),
                 const SizedBox(height: 10),
                 ...trackedClasses.map((cls) {

@@ -611,9 +611,9 @@ class _ScanCameraScreenState extends State<ScanCameraScreen>
                           color: Colors.black.withValues(alpha: 0.5),
                           shape: BoxShape.circle,
                         ),
-                        child: IconTheme(
-                          data: const IconThemeData(color: Colors.white),
-                          child: const HelpActionButton(screenKey: 'scan'),
+                        child: const IconTheme(
+                          data: IconThemeData(color: Colors.white),
+                          child: HelpActionButton(screenKey: 'scan'),
                         ),
                       ),
                     ],
@@ -1008,7 +1008,7 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
               await Navigator.push<void>(
                 context,
                 MaterialPageRoute<void>(
-                  builder: (_) => FullScreenPhotoViewer(
+                  builder: (_) => PhotoViewerScreen(
                     photos: [
                       PhotoAttachment(
                         path: tempPath,

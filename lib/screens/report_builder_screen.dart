@@ -100,11 +100,11 @@ class _ReportBuilderScreenState extends State<ReportBuilderScreen> {
             farmer: farmer,
             plots: widget.appState.plots,
             cycles: widget.appState.cycles,
-            transactions: widget.appState.allTransactions,
+            transactions: widget.appState.transactions,
             inventoryItems: widget.appState.inventoryItems,
             seedStocks: widget.appState.seedStocks,
             pestLogs: widget.appState.pestLogs,
-            beds: widget.appState.allBeds,
+            beds: widget.appState.beds,
             activityLogs: widget.appState.activityLogs,
             tasks: widget.appState.tasks,
             options: _opts,
@@ -118,10 +118,10 @@ class _ReportBuilderScreenState extends State<ReportBuilderScreen> {
     final farmer = widget.appState.farmer;
     if (farmer == null) return;
 
-    final filteredTx = widget.appState.allTransactions
+    final filteredTx = widget.appState.transactions
         .where((t) => _opts.matchesDate(t.txDate))
         .toList();
-    final filteredBeds = widget.appState.allBeds
+    final filteredBeds = widget.appState.beds
         .where((b) => _opts.matchesDate(b.plantedDate))
         .toList();
     final filteredActs = widget.appState.activityLogs

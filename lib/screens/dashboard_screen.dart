@@ -762,7 +762,7 @@ class DashboardScreen extends StatelessWidget {
                                 );
                                 if (ok != true) return;
                               }
-                              await appState.toggleTask(t, completedAt: DateTime.now());
+                              await appState.toggleTaskDone(t, completedAt: DateTime.now());
                               if (ctx.mounted) Navigator.pop(ctx);
                             },
                             child: const Text('Selesai'),

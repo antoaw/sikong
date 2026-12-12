@@ -409,7 +409,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       } else if (action == 'cancel') {
                         appState.setTaskCancelled(
                           task,
-                          cancelled: !task.isCancelled,
+                          !task.isCancelled,
                         );
                       } else if (action == 'delete') {
                         _confirmDeleteTask(context, task);

@@ -241,11 +241,13 @@ class PanenScreen extends StatelessWidget {
         ? (existing.amountIdr / existing.weightKg).round()
         : 2000;
     final priceCtrl = TextEditingController(
-      text: RupiahInputFormatter.formatDigits(initUnitPrice),
+      text: RupiahInputFormatter.formatDigits(initUnitPrice.toString()),
     );
     final totalCtrl = TextEditingController(
       text: existing != null
-          ? RupiahInputFormatter.formatDigits(existing.amountIdr)
+          ? RupiahInputFormatter.formatDigits(
+              existing.amountIdr.round().toString(),
+            )
           : '',
     );
     final buyerCtrl = TextEditingController(text: existing?.buyerName ?? '');
@@ -261,7 +263,8 @@ class PanenScreen extends StatelessWidget {
       final kg = double.tryParse(weightCtrl.text.replaceAll(',', '.')) ?? 0;
       final unit = RupiahInputFormatter.parse(priceCtrl.text);
       if (kg > 0 && unit > 0) {
-        totalCtrl.text = RupiahInputFormatter.formatDigits(kg * unit);
+        totalCtrl.text =
+            RupiahInputFormatter.formatDigits((kg * unit).round().toString());
       }
     }
 
@@ -363,8 +366,8 @@ class PanenScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
-                MultiPhotoPickerSection(
-                  title: 'Foto Hasil Panen / Nota',
+                MultiPhotoEditorField(
+                  label: 'Foto Hasil Panen / Nota',
                   photos: photos,
                   onChanged: (next) => setD(() => photos = next),
                 ),

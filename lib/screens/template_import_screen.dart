@@ -93,8 +93,8 @@ class _TemplateImportScreenState extends State<TemplateImportScreen> {
         activeCycleId: cycleId,
         existingInventory: widget.appState.inventoryItems,
         existingSeeds: widget.appState.seedStocks,
-        existingTransactions: widget.appState.allTransactions,
-        existingBeds: widget.appState.allBeds,
+        existingTransactions: widget.appState.transactions,
+        existingBeds: widget.appState.beds,
       );
 
       if (!mounted) return;
