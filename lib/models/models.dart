@@ -380,6 +380,7 @@ class ScheduleTask {
   final DateTime? completedAt;
   final String notes;
   final bool isDone;
+  final String status; // pending | done | cancelled
   final bool notifyEnabled;
   final int notificationId;
   final String updatedAt;
@@ -395,12 +396,15 @@ class ScheduleTask {
     this.completedAt,
     this.notes = '',
     this.isDone = false,
+    this.status = 'pending',
     this.notifyEnabled = true,
     required this.notificationId,
     required this.updatedAt,
     this.deletedAt,
     this.syncStatus = 'pending',
   });
+
+  bool get isCancelled => status == 'cancelled';
 
   ScheduleTask copyWith({
     String? title,
@@ -410,12 +414,18 @@ class ScheduleTask {
     bool clearCompletedAt = false,
     String? notes,
     bool? isDone,
+    String? status,
     bool? notifyEnabled,
     int? notificationId,
     String? updatedAt,
     String? deletedAt,
     String? syncStatus,
   }) {
+    final nextStatus = status ??
+        (isDone != null
+            ? (isDone ? 'done' : 'pending')
+            : this.status);
+    final nextDone = isDone ?? (nextStatus == 'done');
     return ScheduleTask(
       id: id,
       cycleId: cycleId,
@@ -425,7 +435,8 @@ class ScheduleTask {
       completedAt:
           clearCompletedAt ? null : (completedAt ?? this.completedAt),
       notes: notes ?? this.notes,
-      isDone: isDone ?? this.isDone,
+      isDone: nextDone,
+      status: nextStatus,
       notifyEnabled: notifyEnabled ?? this.notifyEnabled,
       notificationId: notificationId ?? this.notificationId,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -443,6 +454,7 @@ class ScheduleTask {
         'completed_at': completedAt?.toIso8601String(),
         'notes': notes,
         'is_done': isDone ? 1 : 0,
+        'status': isDone ? 'done' : status,
         'notify_enabled': notifyEnabled ? 1 : 0,
         'notification_id': notificationId,
         'updated_at': updatedAt,
@@ -452,6 +464,11 @@ class ScheduleTask {
 
   factory ScheduleTask.fromMap(Map<String, dynamic> map) {
     final completedRaw = map['completed_at'] as String?;
+    final doneFlag = ((map['is_done'] as num?)?.toInt() ?? 0) == 1;
+    final rawStatus = (map['status'] as String?)?.trim() ?? '';
+    final resolvedStatus = rawStatus.isNotEmpty
+        ? rawStatus
+        : (doneFlag ? 'done' : 'pending');
     return ScheduleTask(
       id: map['id'] as String,
       cycleId: map['cycle_id'] as String,
@@ -462,7 +479,8 @@ class ScheduleTask {
           ? DateTime.tryParse(completedRaw)
           : null,
       notes: (map['notes'] as String?) ?? '',
-      isDone: ((map['is_done'] as num?)?.toInt() ?? 0) == 1,
+      isDone: doneFlag || resolvedStatus == 'done',
+      status: resolvedStatus,
       notifyEnabled: ((map['notify_enabled'] as num?)?.toInt() ?? 1) == 1,
       notificationId: (map['notification_id'] as num?)?.toInt() ?? 1000,
       updatedAt: map['updated_at'] as String,
