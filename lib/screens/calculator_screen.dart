@@ -1,11 +1,18 @@
 import 'package:flutter/material.dart';
 import '../services/calculator_service.dart';
 import '../state/app_state.dart';
+import '../widgets/glossary_text.dart';
+import '../widgets/help_action_button.dart';
 
 class CalculatorScreen extends StatefulWidget {
   final AppState appState;
+  final bool embedded;
 
-  const CalculatorScreen({super.key, required this.appState});
+  const CalculatorScreen({
+    super.key,
+    required this.appState,
+    this.embedded = false,
+  });
 
   @override
   State<CalculatorScreen> createState() => _CalculatorScreenState();
@@ -108,19 +115,47 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     );
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Kalkulator Bibit, Pupuk & HOK'),
-        actions: [
-          TextButton.icon(
-            onPressed: _loadFromActivePlot,
-            icon: const Icon(Icons.sync, size: 18),
-            label: const Text('Isi dari Petak'),
-          ),
-        ],
-      ),
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              title: const Text('Kalkulator Bibit, Pupuk & HOK'),
+              actions: [
+                const HelpActionButton(screenKey: 'kalkulator'),
+                TextButton.icon(
+                  onPressed: _loadFromActivePlot,
+                  icon: const Icon(Icons.sync, size: 18),
+                  label: const Text('Isi dari Petak'),
+                ),
+              ],
+            ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (widget.embedded)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: OutlinedButton.icon(
+                  onPressed: _loadFromActivePlot,
+                  icon: const Icon(Icons.sync, size: 18),
+                  label: const Text('Isi Otomatis dari Petak Aktif'),
+                ),
+              ),
+            ),
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.green.shade50,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.green.shade200),
+            ),
+            child: const GlossaryText(
+              'Hitung kebutuhan stek, cadangan sulam, dolomit sesuai pH tanah, Urea, SP-36, KCl, serta tenaga kerja (HOK). Ketuk istilah bergaris bawah untuk melihat artinya.',
+              style: TextStyle(fontSize: 13.5, height: 1.4),
+            ),
+          ),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(14),

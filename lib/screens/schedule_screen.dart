@@ -2,12 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../services/notification_service.dart';
+import '../services/progress_analytics_service.dart';
 import '../state/app_state.dart';
+import '../widgets/donut_chart_widget.dart';
+import '../widgets/glossary_text.dart';
+import '../widgets/help_action_button.dart';
 
 class ScheduleScreen extends StatefulWidget {
   final AppState appState;
+  final bool embedded;
 
-  const ScheduleScreen({super.key, required this.appState});
+  const ScheduleScreen({
+    super.key,
+    required this.appState,
+    this.embedded = false,
+  });
 
   @override
   State<ScheduleScreen> createState() => _ScheduleScreenState();
@@ -35,72 +44,161 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         ? <ScheduleTask>[]
         : appState.tasksForCycle(cycle.id);
     final doneCount = tasks.where((t) => t.isDone).length;
+    final progressSummary = ProgressAnalyticsService.computeTaskProgress(tasks);
+    final donutSlices = <DonutSlice>[
+      DonutSlice(
+        id: 'done',
+        label: 'Selesai',
+        value: progressSummary.doneTasks.length.toDouble(),
+        color: Colors.green.shade700,
+        valueText: '${progressSummary.doneTasks.length}',
+      ),
+      DonutSlice(
+        id: 'overdue',
+        label: 'Terlambat',
+        value: progressSummary.overdueTasks.length.toDouble(),
+        color: Colors.red.shade700,
+        valueText: '${progressSummary.overdueTasks.length}',
+      ),
+      DonutSlice(
+        id: 'pending',
+        label: 'Belum dikerjakan',
+        value: progressSummary.pendingTasks.length.toDouble(),
+        color: Colors.grey.shade500,
+        valueText: '${progressSummary.pendingTasks.length}',
+      ),
+      if (progressSummary.cancelledTasks.isNotEmpty)
+        DonutSlice(
+          id: 'cancelled',
+          label: 'Dibatalkan',
+          value: progressSummary.cancelledTasks.length.toDouble(),
+          color: Colors.amber.shade700,
+          valueText: '${progressSummary.cancelledTasks.length}',
+        ),
+    ];
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Jadwal & Pengingat'),
-        actions: [
-          IconButton(
-            tooltip: appState.notificationsEnabled
-                ? 'Notifikasi H-1 & Hari H Aktif (ketuk untuk matikan)'
-                : 'Notifikasi Dimatikan (ketuk untuk aktifkan)',
-            icon: Icon(
-              appState.notificationsEnabled
-                  ? Icons.notifications_active
-                  : Icons.notifications_off_outlined,
-            ),
-            onPressed: () async {
-              final next = !appState.notificationsEnabled;
-              if (next) {
-                await NotificationService.instance.requestPermission();
-              }
-              await appState.setNotificationsEnabled(next);
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    next
-                        ? 'Pengingat notifikasi H-1 & Hari H diaktifkan (100% offline).'
-                        : 'Semua pengingat notifikasi jadwal dinonaktifkan.',
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              title: const Text('Jadwal & Pengingat'),
+              actions: [
+                const HelpActionButton(screenKey: 'jadwal'),
+                IconButton(
+                  tooltip: appState.notificationsEnabled
+                      ? 'Notifikasi H-1 & Hari H Aktif (ketuk untuk matikan)'
+                      : 'Notifikasi Dimatikan (ketuk untuk aktifkan)',
+                  icon: Icon(
+                    appState.notificationsEnabled
+                        ? Icons.notifications_active
+                        : Icons.notifications_off_outlined,
                   ),
+                  onPressed: () async {
+                    final next = !appState.notificationsEnabled;
+                    if (next) {
+                      await NotificationService.instance.requestPermission();
+                    }
+                    await appState.setNotificationsEnabled(next);
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          next
+                              ? 'Pengingat notifikasi H-1 & Hari H diaktifkan (100% offline).'
+                              : 'Semua pengingat notifikasi jadwal dinonaktifkan.',
+                        ),
+                      ),
+                    );
+                  },
                 ),
-              );
-            },
-          ),
-        ],
-      ),
+              ],
+            ),
       floatingActionButton: cycle == null
           ? null
           : FloatingActionButton.extended(
+              heroTag: 'fab_schedule',
               onPressed: () => _showTaskDialog(context, cycle: cycle),
               icon: const Icon(Icons.add_alarm),
               label: const Text('Tambah Jadwal'),
             ),
       body: cycle == null
           ? const Center(
-              child: Text('Buat petak & siklus tanam dulu di Beranda.'),
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Belum ada jadwal. Mulai dari menentukan tanggal tanam di Kebun > Petak.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 16),
+                ),
+              ),
             )
           : Column(
               children: [
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
                   color: Colors.green.shade50,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        '${plot?.name ?? 'Petak'} — ${cycle.name}',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${plot?.name ?? 'Petak'} — ${cycle.name}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                              ),
+                            ),
+                          ),
+                          if (widget.embedded)
+                            IconButton(
+                              tooltip: appState.notificationsEnabled
+                                  ? 'Notifikasi H-1 & Hari H Aktif'
+                                  : 'Notifikasi Dimatikan',
+                              icon: Icon(
+                                appState.notificationsEnabled
+                                    ? Icons.notifications_active
+                                    : Icons.notifications_off_outlined,
+                                color: appState.notificationsEnabled
+                                    ? Colors.green.shade800
+                                    : Colors.grey,
+                              ),
+                              onPressed: () async {
+                                final next = !appState.notificationsEnabled;
+                                if (next) {
+                                  await NotificationService.instance
+                                      .requestPermission();
+                                }
+                                await appState.setNotificationsEnabled(next);
+                              },
+                            ),
+                        ],
                       ),
-                      const SizedBox(height: 4),
                       Text(
                         'Selesai: $doneCount dari ${tasks.length} kegiatan • '
-                        'Ketuk jadwal untuk edit, atau ikon titik tiga untuk hapus.',
+                        'Ketuk jadwal untuk edit, atau titik tiga untuk batalkan/hapus.',
                         style: const TextStyle(fontSize: 12),
+                      ),
+                      const SizedBox(height: 8),
+                      DonutChartWidget(
+                        slices: donutSlices,
+                        centerTitle: '${progressSummary.donePercent}%',
+                        centerSubtitle:
+                            '${progressSummary.doneTasks.length}/${progressSummary.totalCount}',
+                        size: 98,
+                        strokeWidth: 15,
+                        compact: true,
+                        emptyMessage:
+                            'Belum ada jadwal. Mulai dari menentukan tanggal tanam.',
+                        onSliceTap: (s) {
+                          setState(() {
+                            _filter = s.id == 'done'
+                                ? 'done'
+                                : (s.id == 'overdue' ? 'overdue' : 'pending');
+                          });
+                        },
                       ),
                     ],
                   ),
@@ -146,10 +244,14 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       final now = DateTime.now();
                       final today = DateTime(now.year, now.month, now.day);
                       final visible = tasks.where((t) {
-                        if (_filter == 'pending') return !t.isDone;
+                        if (_filter == 'pending') {
+                          return !t.isDone && !t.isCancelled;
+                        }
                         if (_filter == 'done') return t.isDone;
                         if (_filter == 'overdue') {
-                          return !t.isDone && t.dueDate.isBefore(today);
+                          return !t.isDone &&
+                              !t.isCancelled &&
+                              t.dueDate.isBefore(today);
                         }
                         return true;
                       }).toList();
@@ -252,11 +354,22 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     ),
                     if (task.notes.isNotEmpty) ...[
                       const SizedBox(height: 4),
-                      Text(
+                      GlossaryText(
                         task.notes,
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: 12.5,
                           color: Colors.black87,
+                        ),
+                      ),
+                    ],
+                    if (task.isCancelled) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Status: Dibatalkan',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.amber.shade900,
                         ),
                       ),
                     ],
@@ -293,12 +406,17 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                           cycle: cycle,
                           existing: task,
                         );
+                      } else if (action == 'cancel') {
+                        appState.setTaskCancelled(
+                          task,
+                          cancelled: !task.isCancelled,
+                        );
                       } else if (action == 'delete') {
                         _confirmDeleteTask(context, task);
                       }
                     },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(
                         value: 'edit',
                         child: Row(
                           children: [
@@ -309,6 +427,26 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                         ),
                       ),
                       PopupMenuItem(
+                        value: 'cancel',
+                        child: Row(
+                          children: [
+                            Icon(
+                              task.isCancelled
+                                  ? Icons.restore
+                                  : Icons.cancel_outlined,
+                              size: 18,
+                              color: Colors.amber.shade900,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              task.isCancelled
+                                  ? 'Aktifkan Kembali'
+                                  : 'Tandai Dibatalkan',
+                            ),
+                          ],
+                        ),
+                      ),
+                      const PopupMenuItem(
                         value: 'delete',
                         child: Row(
                           children: [

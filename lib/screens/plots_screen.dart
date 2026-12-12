@@ -3,11 +3,17 @@ import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../services/calculator_service.dart';
 import '../state/app_state.dart';
+import '../widgets/help_action_button.dart';
 
 class PlotsScreen extends StatelessWidget {
   final AppState appState;
+  final bool embedded;
 
-  const PlotsScreen({super.key, required this.appState});
+  const PlotsScreen({
+    super.key,
+    required this.appState,
+    this.embedded = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -15,10 +21,16 @@ class PlotsScreen extends StatelessWidget {
       animation: appState,
       builder: (context, _) {
         return Scaffold(
-          appBar: AppBar(
-            title: const Text('Kelola Petak & Siklus Tanam'),
-          ),
+          appBar: embedded
+              ? null
+              : AppBar(
+                  title: const Text('Kelola Petak & Siklus Tanam'),
+                  actions: const [
+                    HelpActionButton(screenKey: 'petak'),
+                  ],
+                ),
           floatingActionButton: FloatingActionButton.extended(
+            heroTag: 'fab_plots',
             onPressed: () => _showPlotDialog(context),
             icon: const Icon(Icons.add),
             label: const Text('Tambah Petak'),

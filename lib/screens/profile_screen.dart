@@ -11,12 +11,19 @@ import '../services/notification_service.dart';
 import '../services/report_service.dart';
 import '../services/zip_backup_service.dart';
 import '../state/app_state.dart';
+import '../widgets/help_action_button.dart';
 import '../widgets/photo_gallery_widgets.dart';
+import 'report_builder_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final AppState appState;
+  final String? initialFocusSection;
 
-  const ProfileScreen({super.key, required this.appState});
+  const ProfileScreen({
+    super.key,
+    required this.appState,
+    this.initialFocusSection,
+  });
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -672,10 +679,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
         : DateFormat('dd/MM/yyyy HH:mm')
             .format(DateTime.parse(widget.appState.lastSyncedAt).toLocal());
 
+    final appBarTitle = switch (widget.initialFocusSection) {
+      'backup' => 'Cadangkan & Pulihkan Data',
+      'sync' => 'Sinkronisasi Cloud',
+      'settings' => 'Pengaturan & Data Uji',
+      _ => 'Profil, Laporan & Pengaturan',
+    };
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Profil, Laporan & Pengaturan'),
+        title: Text(appBarTitle),
         actions: [
+          const HelpActionButton(screenKey: 'cadangan'),
+          IconButton(
+            tooltip: 'Buat & Cetak Laporan PDF/Excel',
+            icon: const Icon(Icons.print_outlined),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => ReportBuilderScreen(appState: widget.appState),
+                ),
+              );
+            },
+          ),
           if (hasPassword)
             IconButton(
               tooltip: 'Kunci / Keluar Akun',

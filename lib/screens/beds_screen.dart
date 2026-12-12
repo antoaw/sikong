@@ -7,12 +7,19 @@ import '../services/bed_analysis_service.dart';
 import '../services/report_service.dart';
 import '../state/app_state.dart';
 import '../utils/rupiah_input_formatter.dart';
+import '../widgets/glossary_text.dart';
+import '../widgets/help_action_button.dart';
 import '../widgets/photo_gallery_widgets.dart';
 
 class BedsScreen extends StatefulWidget {
   final AppState appState;
+  final bool embedded;
 
-  const BedsScreen({super.key, required this.appState});
+  const BedsScreen({
+    super.key,
+    required this.appState,
+    this.embedded = false,
+  });
 
   @override
   State<BedsScreen> createState() => _BedsScreenState();
@@ -46,21 +53,26 @@ class _BedsScreenState extends State<BedsScreen> {
         return DefaultTabController(
           length: 2,
           child: Scaffold(
-            appBar: AppBar(
-              title: const Text('Bedengan & Uji Perlakuan'),
-              bottom: TabBar(
-                tabs: [
-                  Tab(
-                    icon: const Icon(Icons.view_agenda_outlined),
-                    text: 'Bedengan (${cycleBeds.length})',
+            appBar: widget.embedded
+                ? null
+                : AppBar(
+                    title: const Text('Bedengan & Uji Perlakuan'),
+                    actions: const [
+                      HelpActionButton(screenKey: 'bedengan'),
+                    ],
+                    bottom: TabBar(
+                      tabs: [
+                        Tab(
+                          icon: const Icon(Icons.view_agenda_outlined),
+                          text: 'Bedengan (${cycleBeds.length})',
+                        ),
+                        const Tab(
+                          icon: Icon(Icons.analytics_outlined),
+                          text: 'Perbandingan Hasil',
+                        ),
+                      ],
+                    ),
                   ),
-                  const Tab(
-                    icon: Icon(Icons.analytics_outlined),
-                    text: 'Perbandingan Hasil',
-                  ),
-                ],
-              ),
-            ),
             floatingActionButton: cycle == null
                 ? null
                 : FloatingActionButton.extended(
@@ -71,12 +83,42 @@ class _BedsScreenState extends State<BedsScreen> {
                   ),
             body: cycle == null
                 ? const Center(
-                    child: Text('Buat petak & periode tanam dulu di Beranda.'),
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        'Buat petak & periode tanam dulu di Kebun > Petak.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 16),
+                      ),
+                    ),
                   )
-                : TabBarView(
+                : Column(
                     children: [
-                      _buildBedsListTab(context, plot, cycle, cycleBeds),
-                      _buildComparisonTab(context, report),
+                      if (widget.embedded)
+                        Material(
+                          color: Colors.green.shade50,
+                          child: TabBar(
+                            tabs: [
+                              Tab(text: 'Bedengan (${cycleBeds.length})'),
+                              const Tab(text: 'Perbandingan Hasil'),
+                            ],
+                          ),
+                        ),
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(14, 8, 14, 0),
+                        child: GlossaryText(
+                          'Bandingkan bedengan uji coba, stok stek, dan perlakuan pupuk (dolomit, SP-36, KCl) untuk melihat laba bersih terbaik.',
+                          style: TextStyle(fontSize: 12.5, color: Colors.black54),
+                        ),
+                      ),
+                      Expanded(
+                        child: TabBarView(
+                          children: [
+                            _buildBedsListTab(context, plot, cycle, cycleBeds),
+                            _buildComparisonTab(context, report),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
           ),

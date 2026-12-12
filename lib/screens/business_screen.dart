@@ -6,11 +6,18 @@ import '../services/business_calculator_service.dart';
 import '../services/report_service.dart';
 import '../state/app_state.dart';
 import '../utils/rupiah_input_formatter.dart';
+import '../widgets/glossary_text.dart';
+import '../widgets/help_action_button.dart';
 
 class BusinessScreen extends StatefulWidget {
   final AppState appState;
+  final bool embedded;
 
-  const BusinessScreen({super.key, required this.appState});
+  const BusinessScreen({
+    super.key,
+    required this.appState,
+    this.embedded = false,
+  });
 
   @override
   State<BusinessScreen> createState() => _BusinessScreenState();
@@ -68,25 +75,53 @@ class _BusinessScreenState extends State<BusinessScreen> {
         return DefaultTabController(
           length: 2,
           child: Scaffold(
-            appBar: AppBar(
-              title: const Text('Bisnis Olahan & Harga Pasar'),
-              bottom: const TabBar(
-                tabs: [
-                  Tab(
-                    icon: Icon(Icons.calculate_outlined),
-                    text: 'Simulasi Olahan',
+            appBar: widget.embedded
+                ? null
+                : AppBar(
+                    title: const Text('Bisnis Olahan & Harga Pasar'),
+                    actions: const [
+                      HelpActionButton(screenKey: 'simulasi'),
+                    ],
+                    bottom: const TabBar(
+                      tabs: [
+                        Tab(
+                          icon: Icon(Icons.calculate_outlined),
+                          text: 'Simulasi Olahan',
+                        ),
+                        Tab(
+                          icon: Icon(Icons.storefront_outlined),
+                          text: 'Harga Pembeli',
+                        ),
+                      ],
+                    ),
                   ),
-                  Tab(
-                    icon: Icon(Icons.storefront_outlined),
-                    text: 'Harga Pembeli',
-                  ),
-                ],
-              ),
-            ),
-            body: TabBarView(
+            body: Column(
               children: [
-                _buildBusinessCalculatorTab(),
-                _buildBuyerPricesTab(context),
+                if (widget.embedded)
+                  Material(
+                    color: Colors.green.shade50,
+                    child: const TabBar(
+                      tabs: [
+                        Tab(text: 'Simulasi Olahan'),
+                        Tab(text: 'Harga Pembeli'),
+                      ],
+                    ),
+                  ),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(14, 8, 14, 0),
+                  child: GlossaryText(
+                    'Bandingkan omzet, rendemen keripik, silase (waspada HCN pada singkong pahit), dan laba bersih.',
+                    style: TextStyle(fontSize: 12.5, color: Colors.black54),
+                  ),
+                ),
+                Expanded(
+                  child: TabBarView(
+                    children: [
+                      _buildBusinessCalculatorTab(),
+                      _buildBuyerPricesTab(context),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),

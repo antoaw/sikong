@@ -8,12 +8,20 @@ import '../models/models.dart';
 import '../services/backup_service.dart';
 import '../services/diagnosis_service.dart';
 import '../state/app_state.dart';
+import '../widgets/donut_chart_widget.dart';
+import '../widgets/glossary_text.dart';
+import '../widgets/help_action_button.dart';
 import '../widgets/photo_gallery_widgets.dart';
 
 class PestScreen extends StatefulWidget {
   final AppState appState;
+  final int initialTabIndex;
 
-  const PestScreen({super.key, required this.appState});
+  const PestScreen({
+    super.key,
+    required this.appState,
+    this.initialTabIndex = 0,
+  });
 
   @override
   State<PestScreen> createState() => _PestScreenState();
@@ -318,9 +326,13 @@ class _PestScreenState extends State<PestScreen> {
 
     return DefaultTabController(
       length: 2,
+      initialIndex: widget.initialTabIndex.clamp(0, 1),
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Hama, Penyakit & Dataset Foto'),
+          actions: const [
+            HelpActionButton(screenKey: 'scan'),
+          ],
           bottom: TabBar(
             tabs: [
               const Tab(icon: Icon(Icons.search), text: 'Diagnosa Gejala'),
@@ -350,6 +362,11 @@ class _PestScreenState extends State<PestScreen> {
         const Text(
           '1. Pilih gejala yang terlihat di kebun:',
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+        ),
+        const SizedBox(height: 4),
+        const GlossaryText(
+          'Catat gejala beserta umur tanaman (HST), cek guludan bila busuk akar, dan konfirmasikan dugaan awal ke PPL.',
+          style: TextStyle(fontSize: 13, color: Colors.black54),
         ),
         const SizedBox(height: 8),
         ...kSymptomOptions.map((symptom) {
@@ -693,6 +710,16 @@ class _PestScreenState extends State<PestScreen> {
       ...kPestRules.map((r) => (label: r.aiLabel, title: r.name)),
     ];
 
+    final totalTarget = trackedClasses.length * targetPerClass;
+    final totalLabeled = trackedClasses.fold<int>(
+      0,
+      (s, c) => s + (countsByLabel[c.label] ?? 0),
+    );
+    final overallPct = totalTarget > 0
+        ? ((totalLabeled / totalTarget) * 100).clamp(0, 100).round()
+        : 0;
+    final remaining = (totalTarget - totalLabeled).clamp(0, totalTarget);
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -703,6 +730,32 @@ class _PestScreenState extends State<PestScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                DonutChartWidget(
+                  slices: [
+                    DonutSlice(
+                      id: 'collected',
+                      label: 'Terkumpul (Berlabel)',
+                      value: totalLabeled.toDouble(),
+                      color: Colors.green.shade700,
+                      valueText: '$totalLabeled foto',
+                    ),
+                    DonutSlice(
+                      id: 'remaining',
+                      label: 'Sisa Target',
+                      value: remaining.toDouble(),
+                      color: Colors.grey.shade400,
+                      valueText: '$remaining foto',
+                    ),
+                  ],
+                  centerTitle: '$overallPct%',
+                  centerSubtitle: '$totalLabeled / $totalTarget',
+                  size: 108,
+                  strokeWidth: 16,
+                  compact: true,
+                  emptyMessage:
+                      'Belum ada foto dataset berlabel. Gunakan tombol SCAN untuk memotret.',
+                ),
+                const Divider(height: 18),
                 Row(
                   children: [
                     Icon(Icons.collections_bookmark,

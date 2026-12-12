@@ -5,8 +5,11 @@ import 'package:intl/intl.dart';
 import '../config/app_config.dart';
 import '../models/models.dart';
 import '../services/backup_service.dart';
+import '../services/progress_analytics_service.dart';
 import '../services/report_service.dart';
 import '../state/app_state.dart';
+import '../widgets/donut_chart_widget.dart';
+import '../widgets/help_action_button.dart';
 import 'activity_log_screen.dart';
 import 'beds_screen.dart';
 import 'business_screen.dart';
@@ -15,15 +18,18 @@ import 'group_dashboard_screen.dart';
 import 'guide_screen.dart';
 import 'pest_screen.dart';
 import 'plots_screen.dart';
+import 'scan_camera_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
   final AppState appState;
   final void Function(int tabIndex) onNavigateTab;
+  final VoidCallback? onOpenScan;
 
   const DashboardScreen({
     super.key,
     required this.appState,
     required this.onNavigateTab,
+    this.onOpenScan,
   });
 
   @override
@@ -59,8 +65,9 @@ class DashboardScreen extends StatelessWidget {
               );
             },
           ),
+          const HelpActionButton(screenKey: 'beranda'),
           IconButton(
-            tooltip: 'Profil, Laporan & Cloud',
+            tooltip: 'Menu Lainnya & Profil',
             icon: const Icon(Icons.account_circle_outlined),
             onPressed: () => onNavigateTab(4),
           ),
@@ -84,6 +91,8 @@ class DashboardScreen extends StatelessWidget {
               const SizedBox(height: 12),
               _buildEmptyFinancePromptCard(context),
             ],
+            const SizedBox(height: 14),
+            _buildTaskProgressDonutCard(context, cycleTasks),
             const SizedBox(height: 14),
             _buildOverviewSummaryCard(
               context,
@@ -481,13 +490,14 @@ class DashboardScreen extends StatelessWidget {
           child: FilledButton.icon(
             style: FilledButton.styleFrom(
               backgroundColor: Colors.orange.shade800,
+              minimumSize: const Size(0, 48),
               padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
             ),
             onPressed: () => onNavigateTab(2),
-            icon: const Icon(Icons.remove_circle_outline, size: 17),
+            icon: const Icon(Icons.remove_circle_outline, size: 18),
             label: const Text(
               'Catat Biaya',
-              style: TextStyle(fontSize: 12),
+              style: TextStyle(fontSize: 13),
               overflow: TextOverflow.ellipsis,
             ),
           ),
@@ -497,13 +507,14 @@ class DashboardScreen extends StatelessWidget {
           child: FilledButton.icon(
             style: FilledButton.styleFrom(
               backgroundColor: Colors.green.shade700,
+              minimumSize: const Size(0, 48),
               padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
             ),
-            onPressed: () => onNavigateTab(2),
-            icon: const Icon(Icons.agriculture_outlined, size: 17),
+            onPressed: () => onNavigateTab(3),
+            icon: const Icon(Icons.agriculture_outlined, size: 18),
             label: const Text(
               'Catat Panen',
-              style: TextStyle(fontSize: 12),
+              style: TextStyle(fontSize: 13),
               overflow: TextOverflow.ellipsis,
             ),
           ),
@@ -513,25 +524,263 @@ class DashboardScreen extends StatelessWidget {
           child: FilledButton.icon(
             style: FilledButton.styleFrom(
               backgroundColor: Colors.red.shade700,
+              minimumSize: const Size(0, 48),
               padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
             ),
             onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => PestScreen(appState: appState),
-                ),
-              );
+              if (onOpenScan != null) {
+                onOpenScan!();
+              } else {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => ScanCameraScreen(appState: appState),
+                  ),
+                );
+              }
             },
-            icon: const Icon(Icons.camera_alt_outlined, size: 17),
+            icon: const Icon(Icons.camera_alt_outlined, size: 18),
             label: const Text(
               'Foto Hama',
-              style: TextStyle(fontSize: 12),
+              style: TextStyle(fontSize: 13),
               overflow: TextOverflow.ellipsis,
             ),
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildTaskProgressDonutCard(
+    BuildContext context,
+    List<ScheduleTask> cycleTasks,
+  ) {
+    final summary = ProgressAnalyticsService.computeTaskProgress(cycleTasks);
+    final slices = <DonutSlice>[
+      DonutSlice(
+        id: 'done',
+        label: 'Selesai',
+        value: summary.doneTasks.length.toDouble(),
+        color: Colors.green.shade700,
+        valueText: '${summary.doneTasks.length}',
+      ),
+      DonutSlice(
+        id: 'overdue',
+        label: 'Terlambat',
+        value: summary.overdueTasks.length.toDouble(),
+        color: Colors.red.shade700,
+        valueText: '${summary.overdueTasks.length}',
+      ),
+      DonutSlice(
+        id: 'pending',
+        label: 'Belum dikerjakan',
+        value: summary.pendingTasks.length.toDouble(),
+        color: Colors.grey.shade500,
+        valueText: '${summary.pendingTasks.length}',
+      ),
+      if (summary.cancelledTasks.isNotEmpty)
+        DonutSlice(
+          id: 'cancelled',
+          label: 'Dibatalkan',
+          value: summary.cancelledTasks.length.toDouble(),
+          color: Colors.amber.shade700,
+          valueText: '${summary.cancelledTasks.length}',
+        ),
+    ];
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Progres Kegiatan',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
+                TextButton(
+                  onPressed: () => onNavigateTab(1),
+                  child: const Text('Buka Jadwal'),
+                ),
+              ],
+            ),
+            DonutChartWidget(
+              slices: slices,
+              centerTitle: '${summary.donePercent}%',
+              centerSubtitle:
+                  '${summary.doneTasks.length} dari ${summary.totalCount} kegiatan',
+              emptyMessage:
+                  'Belum ada jadwal. Mulai dari menentukan tanggal tanam.',
+              onSliceTap: (slice) {
+                final bucket = switch (slice.id) {
+                  'done' => TaskStatusBucket.done,
+                  'overdue' => TaskStatusBucket.overdue,
+                  'cancelled' => TaskStatusBucket.cancelled,
+                  _ => TaskStatusBucket.pending,
+                };
+                _showBucketTasksSheet(
+                  context,
+                  title: 'Kegiatan: ${slice.label}',
+                  tasks: summary.tasksForBucket(bucket),
+                );
+              },
+            ),
+            if (summary.totalCount > 0) ...[
+              const Divider(height: 20),
+              const Text(
+                'Progres per Tahap Budidaya',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              ),
+              const SizedBox(height: 8),
+              ...summary.phaseStats.map(
+                (phase) => Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            phase.phaseName,
+                            style: const TextStyle(fontSize: 13.5),
+                          ),
+                          Text(
+                            '${phase.doneCount}/${phase.totalCount} (${phase.percent}%)',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: phase.ratio,
+                          minHeight: 7,
+                          backgroundColor: Colors.grey.shade200,
+                          color: Colors.green.shade700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showBucketTasksSheet(
+    BuildContext context, {
+    required String title,
+    required List<ScheduleTask> tasks,
+  }) {
+    final dateFmt = DateFormat('dd/MM/yyyy');
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.6,
+        minChildSize: 0.35,
+        maxChildSize: 0.9,
+        builder: (_, scrollCtrl) => ListView(
+          controller: scrollCtrl,
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          children: [
+            Text(
+              '$title (${tasks.length})',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 10),
+            if (tasks.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 20),
+                child: Text(
+                  'Tidak ada kegiatan pada status ini.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 15, color: Colors.black54),
+                ),
+              )
+            else
+              ...tasks.map(
+                (t) => Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    title: Text(
+                      t.title,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'Rencana: ${dateFmt.format(t.dueDate)}'
+                      '${t.completedAt != null ? ' • Selesai: ${dateFmt.format(t.completedAt!)}' : ''}',
+                    ),
+                    trailing: (!t.isDone && !t.isCancelled)
+                        ? FilledButton(
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 44),
+                            ),
+                            onPressed: () async {
+                              final now = DateTime.now();
+                              final today = DateTime(now.year, now.month, now.day);
+                              final due = DateTime(
+                                t.dueDate.year,
+                                t.dueDate.month,
+                                t.dueDate.day,
+                              );
+                              if (today.isBefore(due)) {
+                                final ok = await showDialog<bool>(
+                                  context: ctx,
+                                  builder: (dCtx) => AlertDialog(
+                                    title: const Text('Konfirmasi Selesai Lebih Awal'),
+                                    content: Text(
+                                      'Kegiatan ini dijadwalkan tanggal ${dateFmt.format(t.dueDate)}. Tetap tandai selesai?',
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () => Navigator.pop(dCtx, false),
+                                        child: const Text('Batal'),
+                                      ),
+                                      FilledButton(
+                                        onPressed: () => Navigator.pop(dCtx, true),
+                                        child: const Text('Ya, Tandai Selesai'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                                if (ok != true) return;
+                              }
+                              await appState.toggleTask(t, completedAt: DateTime.now());
+                              if (ctx.mounted) Navigator.pop(ctx);
+                            },
+                            child: const Text('Selesai'),
+                          )
+                        : Icon(
+                            t.isDone
+                                ? Icons.check_circle
+                                : Icons.cancel_outlined,
+                            color: t.isDone
+                                ? Colors.green.shade700
+                                : Colors.amber.shade800,
+                          ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 

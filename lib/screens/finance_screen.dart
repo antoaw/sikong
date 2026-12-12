@@ -4,15 +4,24 @@ import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../services/backup_service.dart';
 import '../services/export_service.dart';
+import '../services/progress_analytics_service.dart';
 import '../services/report_service.dart';
 import '../state/app_state.dart';
 import '../utils/rupiah_input_formatter.dart';
+import '../widgets/donut_chart_widget.dart';
+import '../widgets/glossary_text.dart';
+import '../widgets/help_action_button.dart';
 import '../widgets/photo_gallery_widgets.dart';
 
 class FinanceScreen extends StatefulWidget {
   final AppState appState;
+  final bool embedded;
 
-  const FinanceScreen({super.key, required this.appState});
+  const FinanceScreen({
+    super.key,
+    required this.appState,
+    this.embedded = false,
+  });
 
   @override
   State<FinanceScreen> createState() => _FinanceScreenState();
@@ -52,29 +61,40 @@ class _FinanceScreenState extends State<FinanceScreen> {
     final summary = ReportService.summarize(txList);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Keuangan & Grafik'),
-        actions: [
-          if (cycle != null)
-            IconButton(
-              tooltip: 'Ekspor CSV Transaksi',
-              icon: const Icon(Icons.table_view_outlined),
-              onPressed: () async {
-                final csv = ReportService.formatCsvTransactions(txList);
-                final safeName =
-                    cycle.name.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
-                await BackupService.shareFileContent(
-                  filename: 'sikong_keuangan_$safeName.csv',
-                  content: csv,
-                  message: 'Data transaksi keuangan SiKong — ${cycle.name}',
-                );
-              },
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              title: const Text('Keuangan & Grafik'),
+              actions: [
+                const HelpActionButton(screenKey: 'transaksi'),
+                if (cycle != null)
+                  IconButton(
+                    tooltip: 'Ekspor CSV Transaksi',
+                    icon: const Icon(Icons.table_view_outlined),
+                    onPressed: () async {
+                      final csv = ReportService.formatCsvTransactions(txList);
+                      final safeName = cycle.name
+                          .replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+                      await BackupService.shareFileContent(
+                        filename: 'sikong_keuangan_$safeName.csv',
+                        content: csv,
+                        message:
+                            'Data transaksi keuangan SiKong — ${cycle.name}',
+                      );
+                    },
+                  ),
+              ],
             ),
-        ],
-      ),
       body: cycle == null || plot == null || farmer == null
           ? const Center(
-              child: Text('Buat petak & siklus tanam dulu di Beranda.'),
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Buat petak & siklus tanam dulu di menu Kebun > Petak.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 16),
+                ),
+              ),
             )
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
@@ -121,6 +141,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 14),
+                _buildExpenseDonutCard(txList, summary.totalExpense),
                 if (summary.expenseByCategory.isNotEmpty) ...[
                   const SizedBox(height: 14),
                   _buildExpenseBreakdownChart(summary),
@@ -179,6 +201,60 @@ class _FinanceScreenState extends State<FinanceScreen> {
                       .map((tx) => _buildTxTile(context, cycle, tx)),
               ],
             ),
+    );
+  }
+
+  Widget _buildExpenseDonutCard(
+    List<FarmTransaction> txList,
+    double totalExpense,
+  ) {
+    final slicesData =
+        ProgressAnalyticsService.computeExpenseByCategory(txList);
+    final colors = [
+      Colors.green.shade700,
+      Colors.blue.shade700,
+      Colors.orange.shade700,
+      Colors.purple.shade700,
+      Colors.blueGrey.shade600,
+    ];
+    final donutSlices = slicesData.asMap().entries.map((e) {
+      return DonutSlice(
+        id: e.value.label,
+        label: e.value.label,
+        value: e.value.amountIdr,
+        color: colors[e.key % colors.length],
+        valueText: ReportService.formatRupiah(e.value.amountIdr),
+      );
+    }).toList();
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Biaya per Kategori',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15.5),
+            ),
+            const SizedBox(height: 4),
+            const GlossaryText(
+              'Bandingkan pos biaya terbesar terhadap omzet dan laba bersih kebun Anda.',
+              style: TextStyle(fontSize: 13, color: Colors.black54),
+            ),
+            const SizedBox(height: 10),
+            DonutChartWidget(
+              slices: donutSlices,
+              centerTitle: totalExpense > 0
+                  ? ReportService.formatRupiah(totalExpense)
+                  : 'Rp 0',
+              centerSubtitle: 'Total Biaya',
+              emptyMessage:
+                  'Belum ada catatan biaya. Tekan "Catat Biaya" untuk mulai mencatat.',
+            ),
+          ],
+        ),
+      ),
     );
   }
 
