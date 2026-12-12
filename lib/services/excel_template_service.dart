@@ -254,7 +254,7 @@ class ExcelTemplateService {
       dvBuf.write('</dataValidations>');
     }
 
-    return buildMultiSheetXlsx([
+    return _buildMultiSheetXlsx([
       _TemplateSheetXml(name: 'Petunjuk', rows: petunjukRows),
       _TemplateSheetXml(
         name: 'Data',
@@ -285,12 +285,12 @@ class ExcelTemplateService {
         ],
       ),
     ];
-    return buildMultiSheetXlsx([
+    return _buildMultiSheetXlsx([
       _TemplateSheetXml(name: 'Daftar_Error', rows: rows),
     ]);
   }
 
-  static Uint8List buildMultiSheetXlsx(List<_TemplateSheetXml> sheets) {
+  static Uint8List _buildMultiSheetXlsx(List<_TemplateSheetXml> sheets) {
     final entries = <String, Uint8List>{};
 
     final ctBuf = StringBuffer()
