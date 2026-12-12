@@ -3,8 +3,8 @@ class AppConfig {
   AppConfig._();
 
   static const String appName = 'SiKong';
-  static const String appVersion = '1.5.0';
-  static const int dbSchemaVersion = 6;
+  static const String appVersion = '1.6.0';
+  static const int dbSchemaVersion = 7;
 
   /// Flag fitur model TFLite on-device.
   /// Tetap `false` selama file model `.tflite` belum dipasang di aplikasi,
