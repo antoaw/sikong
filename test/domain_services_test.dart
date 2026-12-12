@@ -786,7 +786,7 @@ void main() {
       );
 
       // 3. Uji impor CSV dengan baris CONTOH, baris kosong, baris error, dan data ganda
-      final existing = [
+      const existing = [
         InventoryItem(
           id: 'inv-old',
           name: 'Cangkul',
