@@ -1,6 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:uuid/uuid.dart';
 import '../config/app_config.dart';
 import '../models/models.dart';
@@ -38,6 +42,26 @@ class DatabaseHelper {
   }
 
   Future<Database> _initDatabase() async {
+    if (!kIsWeb &&
+        (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+      final docsDir = await getApplicationDocumentsDirectory();
+      final appDbDir = Directory(p.join(docsDir.path, 'UbiTrack'));
+      if (!await appDbDir.exists()) {
+        await appDbDir.create(recursive: true);
+      }
+      final fullPath = p.join(appDbDir.path, _dbName);
+      return databaseFactoryFfi.openDatabase(
+        fullPath,
+        options: OpenDatabaseOptions(
+          version: _dbVersion,
+          onCreate: _onCreate,
+          onUpgrade: _onUpgrade,
+        ),
+      );
+    }
+
     final dbPath = await getDatabasesPath();
     final fullPath = p.join(dbPath, _dbName);
     return openDatabase(
@@ -520,7 +544,7 @@ class DatabaseHelper {
       final nowIso = DateTime.now().toUtc().toIso8601String();
       final fallback = FarmerProfile(
         id: _uuid.v4(),
-        name: 'Petani SiKong',
+        name: 'Petani UbiTrack',
         farmerGroup: 'Kelompok Tani',
         village: '',
         timezone: 'Asia/Makassar',
@@ -1199,14 +1223,17 @@ class DatabaseHelper {
     return const JsonEncoder.withIndent('  ').convert(payload);
   }
 
-  /// Memulihkan data dari Map hasil Backup SiKong.
+  /// Memulihkan data dari Map hasil Backup UbiTrack (juga mendukung backup SiKong lama).
   /// Jika [overwrite] true, tabel non-pengaturan dibersihkan terlebih dahulu sebelum diisi ulang.
   Future<int> importAllDataMap(
     Map<String, dynamic> decoded, {
     bool overwrite = false,
   }) async {
-    if (decoded['app'] != 'SiKong') {
-      throw const FormatException('Format file bukan backup SiKong yang valid.');
+    final appTag = decoded['app'];
+    if (appTag != 'UbiTrack' && appTag != 'SiKong') {
+      throw const FormatException(
+        'Format file bukan backup UbiTrack yang valid.',
+      );
     }
 
     final db = await database;
@@ -1250,7 +1277,7 @@ class DatabaseHelper {
     return restoredRows;
   }
 
-  /// Memulihkan semua data dari string JSON hasil Backup SiKong.
+  /// Memulihkan semua data dari string JSON hasil Backup UbiTrack / SiKong.
   /// Mengembalikan jumlah total baris yang berhasil dipulihkan.
   Future<int> importAllDataFromJson(
     String jsonContent, {
@@ -1258,7 +1285,9 @@ class DatabaseHelper {
   }) async {
     final decoded = jsonDecode(jsonContent);
     if (decoded is! Map<String, dynamic>) {
-      throw const FormatException('Format file bukan backup SiKong yang valid.');
+      throw const FormatException(
+        'Format file bukan backup UbiTrack yang valid.',
+      );
     }
     return importAllDataMap(decoded, overwrite: overwrite);
   }
