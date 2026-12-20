@@ -814,11 +814,11 @@ class _ImportPreviewScreenState extends State<_ImportPreviewScreen> {
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: DataTable(
-                columns: [
-                  const DataColumn(label: Text('Baris')),
-                  const DataColumn(label: Text('Status')),
-                  const DataColumn(label: Text('Foto')),
-                  const DataColumn(label: Text('Ringkasan')),
+                columns: const [
+                  DataColumn(label: Text('Baris')),
+                  DataColumn(label: Text('Status')),
+                  DataColumn(label: Text('Foto')),
+                  DataColumn(label: Text('Ringkasan')),
                 ],
                 rows: widget.preview.validRows.take(80).map((r) {
                   final skippedDup = _skipDuplicates && r.isDuplicate;
