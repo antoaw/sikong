@@ -1,8 +1,8 @@
 {
   "tour": [
     {
-      "title": "Selamat Datang di SiKong",
-      "body": "SiKong adalah buku catatan kebun singkong yang bekerja 100% tanpa internet (offline). Catat petak, jadwal tanam, biaya, panen, hingga foto hama langsung di HP Anda.",
+      "title": "Selamat Datang di UbiTrack",
+      "body": "UbiTrack adalah buku catatan kebun singkong yang bekerja 100% tanpa internet (offline). Catat petak, jadwal tanam, biaya, panen, hingga foto hama langsung di HP Anda.",
       "icon": "eco"
     },
     {
@@ -182,7 +182,7 @@
       "title": "Bantuan Cadangkan & Pulihkan Data",
       "purpose": "Menyimpan salinan seluruh data kebun beserta foto ke satu file .zip agar aman jika HP rusak, hilang, atau ganti HP.",
       "steps": [
-        "Tekan Cadangkan Data untuk membuat file SiKong_Backup_YYYYMMDD.zip lalu kirim ke WhatsApp sendiri atau simpan ke Google Drive.",
+        "Tekan Cadangkan Data untuk membuat file UbiTrack_Backup_YYYYMMDD.zip lalu kirim ke WhatsApp sendiri atau simpan ke Google Drive.",
         "Untuk memulihkan, tekan Pulihkan Data, pilih file .zip cadangan, periksa ringkasan jumlah petak/transaksi/foto, lalu pilih Gabungkan atau Timpa."
       ],
       "tips": "Lakukan cadangan rutin minimal setiap 2 minggu sekali atau setelah mencatat panen.",
@@ -190,7 +190,7 @@
     },
     "impor": {
       "title": "Bantuan Template & Impor Data",
-      "purpose": "Memasukkan banyak data sekaligus (Inventaris, Bibit, Transaksi, Bedengan, Panen) dari file Excel (.xlsx) atau CSV menggunakan template resmi SiKong.",
+      "purpose": "Memasukkan banyak data sekaligus (Inventaris, Bibit, Transaksi, Bedengan, Panen) dari file Excel (.xlsx) atau CSV menggunakan template resmi UbiTrack.",
       "steps": [
         "Tekan Unduh Template pada jenis data yang diinginkan (misal Inventaris).",
         "Isi data Anda di sheet Data (jangan ubah judul kolom; baris bertanda CONTOH otomatis dilewati).",
@@ -203,13 +203,13 @@
   },
   "faq": [
     {
-      "q": "Apakah SiKong butuh internet?",
-      "a": "Tidak. Seluruh fitur inti SiKong (petak, jadwal, bedengan, keuangan, panen, kalkulator, kamera SCAN, laporan PDF/Excel, panduan, glosarium, dan cadangan .zip) berjalan 100% offline tanpa kuota internet. Internet hanya dibutuhkan bila Anda ingin mengirim file ke WhatsApp/Google Drive atau melakukan Sinkronisasi Cloud Supabase.",
+      "q": "Apakah UbiTrack butuh internet?",
+      "a": "Tidak. Seluruh fitur inti UbiTrack (petak, jadwal, bedengan, keuangan, panen, kalkulator, kamera SCAN, laporan PDF/Excel, panduan, glosarium, dan cadangan .zip) berjalan 100% offline tanpa kuota internet. Internet hanya dibutuhkan bila Anda ingin mengirim file ke WhatsApp/Google Drive atau melakukan Sinkronisasi Cloud Supabase.",
       "terms": ["Offline", "Sinkronisasi"]
     },
     {
       "q": "Bagaimana jika HP rusak atau hilang?",
-      "a": "Karena SiKong menyimpan data di HP agar bisa dipakai offline, cadangkan data secara rutin lewat Lainnya > Cadangkan dan Pulihkan Data. Kirim file SiKong_Backup_YYYYMMDD.zip ke WhatsApp pribadi atau Google Drive. Jika ganti HP, pasang SiKong lalu pulihkan file .zip tersebut.",
+      "a": "Karena UbiTrack menyimpan data di HP agar bisa dipakai offline, cadangkan data secara rutin lewat Lainnya > Cadangkan dan Pulihkan Data. Kirim file UbiTrack_Backup_YYYYMMDD.zip ke WhatsApp pribadi atau Google Drive. Jika ganti HP, pasang UbiTrack lalu pulihkan file .zip tersebut.",
       "terms": ["Cadangan (Backup)"]
     },
     {
