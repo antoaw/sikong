@@ -1166,6 +1166,40 @@ class DatabaseHelper {
     return inserted;
   }
 
+  /// Menyimpan banyak tabel sekaligus dalam 1 transaksi atomik (mis. impor Petak + Siklus + Jadwal).
+  Future<int> importMultiTableAtomic(
+    Map<String, List<Map<String, dynamic>>> tableRows,
+  ) async {
+    if (tableRows.isEmpty) return 0;
+    final db = await database;
+    var inserted = 0;
+    await db.transaction((txn) async {
+      for (final entry in tableRows.entries) {
+        final table = entry.key;
+        final rows = entry.value;
+        if (rows.isEmpty) continue;
+        final colsInfo = await txn.rawQuery('PRAGMA table_info($table)');
+        final allowedCols = colsInfo.map((c) => c['name'] as String).toSet();
+        for (final row in rows) {
+          final filtered = <String, dynamic>{};
+          for (final kv in row.entries) {
+            if (allowedCols.contains(kv.key)) {
+              filtered[kv.key] = kv.value;
+            }
+          }
+          if (filtered.isEmpty) continue;
+          await txn.insert(
+            table,
+            filtered,
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+          inserted++;
+        }
+      }
+    });
+    return inserted;
+  }
+
   /// Membatalkan hasil impor terakhir secara atomik berdasarkan daftar ID.
   Future<int> deleteRowsByIds(String table, List<String> ids) async {
     if (ids.isEmpty) return 0;
@@ -1174,6 +1208,24 @@ class DatabaseHelper {
     await db.transaction((txn) async {
       for (final id in ids) {
         removed += await txn.delete(table, where: 'id = ?', whereArgs: [id]);
+      }
+    });
+    return removed;
+  }
+
+  Future<int> deleteMultiTableRows(Map<String, List<String>> idsByTable) async {
+    if (idsByTable.isEmpty) return 0;
+    final db = await database;
+    var removed = 0;
+    await db.transaction((txn) async {
+      for (final entry in idsByTable.entries) {
+        for (final id in entry.value) {
+          removed += await txn.delete(
+            entry.key,
+            where: 'id = ?',
+            whereArgs: [id],
+          );
+        }
       }
     });
     return removed;
