@@ -189,15 +189,16 @@
       "glossary_terms": ["Cadangan (Backup)", "Offline"]
     },
     "impor": {
-      "title": "Bantuan Template & Impor Data",
-      "purpose": "Memasukkan banyak data sekaligus (Inventaris, Bibit, Transaksi, Bedengan, Panen) dari file Excel (.xlsx) atau CSV menggunakan template resmi UbiTrack.",
+      "title": "Bantuan Template & Impor Excel / ZIP (+ Foto)",
+      "purpose": "Memasukkan banyak data sekaligus untuk 12 bagian (Petak & Siklus, Jadwal, Bedengan & Panen, Hama & Dataset Foto, Transaksi, Panen, Inventaris, Bibit, Harga Pembeli, Kelompok Tani, serta Simulasi Multi-Skenario Kalkulator & Olahan).",
       "steps": [
-        "Tekan Unduh Template pada jenis data yang diinginkan (misal Inventaris).",
-        "Isi data Anda di sheet Data (jangan ubah judul kolom; baris bertanda CONTOH otomatis dilewati).",
-        "Tekan Impor Data, pilih file .xlsx atau .csv Anda, cek hasil validasi dan data ganda pada pratinjau.",
-        "Tekan Impor yang Valid Saja. Jika keliru, tekan Batalkan Impor Terakhir."
+        "Tekan ikon Excel di pojok atas layar mana pun atau buka Lainnya > Template dan Impor Data.",
+        "Unduh template satuan (.xlsx) atau tekan Unduh Semua 12 Template (.zip) sekaligus.",
+        "Isi data di sheet Data mulai baris ke-4 (baris bertanda CONTOH otomatis dilewati).",
+        "Untuk impor banyak foto & keterangan sekaligus (Hama, Bedengan, Inventaris, Transaksi, Panen): pisahkan nama file foto & keterangannya dengan titik koma (;), lalu kemas Excel + foto ke dalam 1 file .zip.",
+        "Tekan Impor Data, periksa hasil pratinjau & foto yang cocok, lalu tekan Impor yang Valid Saja."
       ],
-      "tips": "Angka format Indonesia seperti Rp 250.000 atau 1.500.000 dan tanggal DD/MM/YYYY didukung otomatis.",
+      "tips": "Anda bisa memakai impor Excel/ZIP dengan data dummy untuk simulasi tampilan Laporan PDF & Excel sebelum memakai data kebun asli.",
       "glossary_terms": ["Impor", "Ekspor"]
     }
   },
@@ -256,6 +257,21 @@
       "q": "Bagaimana menghapus data uji?",
       "a": "Buka Lainnya > Pengaturan lalu tekan Hapus Data Uji. Aplikasi akan menyarankan Anda mencadangkan data dulu dan meminta konfirmasi ganda (ketik HAPUS). Semua transaksi, inventaris, bibit, bedengan, hama, aktivitas, dan foto uji akan dihapus, sedangkan profil petani dan akun login tetap aman.",
       "terms": ["Cadangan (Backup)"]
+    },
+    {
+      "q": "Bagaimana cara mengelola beberapa lahan (multi-lahan) yang berbeda?",
+      "a": "Buka Kebun > Petak lalu tambahkan setiap bidang lahan sebagai Petak tersendiri (atau impor sekaligus dari Template Petak & Siklus). Anda bisa berpindah lahan langsung dari Beranda maupun pemilih cepat di bagian atas layar Jadwal, Bedengan, Transaksi, dan Panen. Di Beranda juga tersedia filter Semua Lahan vs Lahan Aktif serta kartu Perbandingan Antar Lahan.",
+      "terms": ["Petak", "Siklus / Musim Tanam"]
+    },
+    {
+      "q": "Apa arti Alur Progres Utuh 7 Tahap (0% - 100%) di Beranda?",
+      "a": "Alur Progres Utuh 7 Tahap menampilkan persentase penyelesaian musim tanam dari awal sampai akhir: (1) Olah Lahan 15%, (2) Bibit & Bedengan 15%, (3) Penanaman & Sulam 15%, (4) Pemupukan 15%, (5) Perawatan & Hama 15%, (6) Panen kg 15%, dan (7) Penjualan & Tutup Buku 10%. Ketuk tahap mana pun untuk langsung menuju layarnya.",
+      "terms": ["Olah lahan", "Bedengan", "Panen"]
+    },
+    {
+      "q": "Bagaimana mengimpor banyak foto sekaligus lewat 1 file .zip?",
+      "a": "Unduh template Excel (misal Template Hama & Dataset atau Bedengan). Isi kolom nama_file_foto (pisahkan banyak foto dengan tanda ; seperti daun1.jpg; daun2.jpg) dan keterangan_foto (pisahkan dengan ;). Satukan file Excel dan foto-fotonya ke dalam 1 file .zip, lalu pilih file .zip tersebut saat menekan Impor Data.",
+      "terms": ["Impor", "Dataset AI"]
     }
   ]
 }
