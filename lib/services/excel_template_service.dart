@@ -8,6 +8,13 @@ enum ImportDataType {
   transaksi,
   bedengan,
   panen,
+  jadwal,
+  petak,
+  hargaPembeli,
+  kelompokTani,
+  hama,
+  kalkulator,
+  simulasiOlahan,
 }
 
 class TemplateTypeSpec {
@@ -16,6 +23,8 @@ class TemplateTypeSpec {
   final String subtitle;
   final String fileName;
   final String dbTable;
+  final bool supportsPhotoZip;
+  final bool isSimulationBatch;
   final List<String> headers;
   final List<List<String>> exampleRows;
   final Map<String, List<String>> dropdownsByColLetter;
@@ -27,6 +36,8 @@ class TemplateTypeSpec {
     required this.subtitle,
     required this.fileName,
     required this.dbTable,
+    this.supportsPhotoZip = false,
+    this.isSimulationBatch = false,
     required this.headers,
     required this.exampleRows,
     required this.dropdownsByColLetter,
@@ -35,7 +46,8 @@ class TemplateTypeSpec {
 }
 
 /// Pembuat file template Excel (.xlsx) 3-sheet (`Petunjuk`, `Data`, `Pilihan`)
-/// dengan validasi dropdown Excel (`<dataValidations>`) dan format tanggal DD/MM/YYYY.
+/// untuk seluruh 12 jenis data/simulasi UbiTrack, lengkap dengan dropdown validasi Excel,
+/// paket unduh semua template (.zip), serta dukungan impor paket ZIP (Excel + foto).
 class ExcelTemplateService {
   ExcelTemplateService._();
 
@@ -69,6 +81,48 @@ class ExcelTemplateService {
     'Pakan',
     'Gaplek',
   ];
+  static const List<String> taskCategories = [
+    'persiapan',
+    'tanam',
+    'pupuk',
+    'rawat',
+    'hama',
+    'panen',
+  ];
+  static const List<String> taskStatuses = ['pending', 'done', 'cancelled'];
+  static const List<String> buyerProductTypes = [
+    'Umbi Mentah',
+    'Gaplek',
+    'Keripik',
+    'Pakan / Silase',
+  ];
+  static const List<String> pestManualLabels = [
+    'tungau_merah',
+    'kutu_putih',
+    'hawar_bakteri',
+    'busuk_akar',
+    'virus_mosaik',
+    'babi_tikus',
+    'sehat',
+    'belum_pasti',
+  ];
+  static const List<String> plantParts = [
+    'Daun',
+    'Batang',
+    'Akar/Umbi',
+    'Kebun',
+  ];
+  static const List<String> weathers = [
+    'Cerah',
+    'Mendung',
+    'Hujan',
+    'Kemarau Panas',
+  ];
+  static const List<String> harvestScenarios = [
+    'Konservatif',
+    'Normal',
+    'Optimis',
+  ];
 
   static TemplateTypeSpec specFor(ImportDataType type) {
     switch (type) {
@@ -76,24 +130,50 @@ class ExcelTemplateService {
         return const TemplateTypeSpec(
           type: ImportDataType.inventaris,
           title: 'Inventaris Barang',
-          subtitle: 'Alat kebun seperti cangkul, sprayer, karung, parang.',
+          subtitle: 'Alat kebun (cangkul, sprayer, karung) + opsional foto ZIP.',
           fileName: 'Template_UbiTrack_Inventaris.xlsx',
           dbTable: 'inventory_items',
-          headers: ['nama', 'harga_satuan', 'jumlah', 'kondisi', 'catatan'],
+          supportsPhotoZip: true,
+          headers: [
+            'nama',
+            'harga_satuan',
+            'jumlah',
+            'kondisi',
+            'catatan',
+            'nama_file_foto',
+            'keterangan_foto',
+          ],
           exampleRows: [
-            ['CONTOH - Cangkul Baja', '85000', '2', 'Baik', 'CONTOH - Baris ini tidak ikut diimpor'],
-            ['CONTOH - Sprayer 16L', '250000', '1', 'Cukup', 'CONTOH - Hapus atau biarkan saja'],
+            [
+              'CONTOH - Cangkul Baja',
+              '85000',
+              '2',
+              'Baik',
+              'CONTOH - Baris ini tidak ikut diimpor',
+              'cangkul1.jpg',
+              'Cangkul baru',
+            ],
+            [
+              'CONTOH - Sprayer 16L',
+              '250000',
+              '1',
+              'Cukup',
+              'CONTOH - Bisa impor .xlsx saja atau .zip + foto',
+              'sprayer1.jpg; sprayer2.jpg',
+              'Tampak depan; Nosel',
+            ],
           ],
           dropdownsByColLetter: {'D': inventoryConditions},
           instructions: [
             'Isi data di sheet "Data" mulai dari baris ke-4 (di bawah 2 baris CONTOH).',
-            'Baris yang bertanda "CONTOH" otomatis dilewati saat impor.',
+            'Baris bertanda "CONTOH" otomatis dilewati saat impor.',
             'Kolom nama, harga_satuan, dan jumlah WAJIB diisi. Angka tidak boleh negatif.',
-            'Harga boleh memakai Rp atau titik ribuan (contoh: 85.000 atau Rp 85.000).',
             'Kolom kondisi gunakan pilihan: Baik, Cukup, atau Rusak.',
-            'Simpan file sebagai .xlsx atau .csv lalu impor melalui menu Template dan Impor Data.',
+            'Kolom nama_file_foto & keterangan_foto OPSIONAL: pisahkan banyak foto dengan tanda titik koma (;).',
+            'Jika menyertakan foto, satukan file Excel ini + foto-fotonya ke dalam 1 file .zip lalu impor file .zip tersebut.',
           ],
         );
+
       case ImportDataType.bibit:
         return const TemplateTypeSpec(
           type: ImportDataType.bibit,
@@ -115,17 +195,46 @@ class ExcelTemplateService {
             'Baris bertanda CONTOH otomatis tidak diimpor.',
           ],
         );
+
       case ImportDataType.transaksi:
         return const TemplateTypeSpec(
           type: ImportDataType.transaksi,
           title: 'Transaksi Keuangan',
-          subtitle: 'Catatan biaya kebun dan pemasukan penjualan.',
+          subtitle: 'Catatan biaya kebun & pemasukan (mendukung multi-lahan + foto nota ZIP).',
           fileName: 'Template_UbiTrack_Transaksi.xlsx',
           dbTable: 'transactions',
-          headers: ['tanggal', 'jenis', 'kategori', 'keterangan', 'jumlah_rupiah'],
+          supportsPhotoZip: true,
+          headers: [
+            'tanggal',
+            'jenis',
+            'kategori',
+            'keterangan',
+            'jumlah_rupiah',
+            'nama_petak_atau_siklus',
+            'nama_file_foto',
+            'keterangan_foto',
+          ],
           exampleRows: [
-            ['15/01/2026', 'Biaya', 'Pupuk', 'CONTOH - Beli Urea 2 karung', '240000'],
-            ['20/10/2026', 'Pemasukan', 'Penjualan Panen', 'CONTOH - Jual umbi segar', '1500000'],
+            [
+              '15/01/2026',
+              'Biaya',
+              'Pupuk',
+              'CONTOH - Beli Urea 2 karung',
+              '240000',
+              'Kebun Utama',
+              'nota_pupuk.jpg',
+              'Nota toko tani',
+            ],
+            [
+              '20/10/2026',
+              'Pemasukan',
+              'Penjualan Panen',
+              'CONTOH - Jual umbi segar',
+              '1500000',
+              '',
+              '',
+              '',
+            ],
           ],
           dropdownsByColLetter: {
             'B': txTypes,
@@ -133,40 +242,86 @@ class ExcelTemplateService {
           },
           instructions: [
             'Format tanggal WAJIB DD/MM/YYYY (contoh: 15/01/2026).',
-            'Kolom jenis pilih: Biaya atau Pemasukan.',
-            'Kolom kategori pilih sesuai daftar di sheet "Pilihan".',
-            'Kolom jumlah_rupiah wajib berupa angka positif (boleh Rp 240.000 atau 240000).',
-            'Transaksi yang diimpor otomatis memperbarui ringkasan Keuangan dan Beranda.',
+            'Kolom jenis pilih: Biaya atau Pemasukan. Kolom kategori pilih dari sheet "Pilihan".',
+            'Kolom jumlah_rupiah wajib angka positif (boleh Rp 240.000 atau 240000).',
+            'Kolom nama_petak_atau_siklus OPSIONAL: isi jika ingin membagi data ke beberapa lahan sekaligus; kosongkan untuk lahan aktif.',
+            'Untuk melampirkan foto nota, isi nama_file_foto lalu kemas Excel + foto ke dalam 1 file .zip.',
           ],
         );
+
       case ImportDataType.bedengan:
         return const TemplateTypeSpec(
           type: ImportDataType.bedengan,
-          title: 'Bedengan',
-          subtitle: 'Daftar bedengan uji coba, jumlah pokok, bibit, dan pupuk.',
+          title: 'Bedengan & Hasil Panen',
+          subtitle: 'Bedengan uji coba lengkap: tanggal tanam, detail pupuk, biaya, hasil panen & foto ZIP.',
           fileName: 'Template_UbiTrack_Bedengan.xlsx',
           dbTable: 'beds',
-          headers: ['nama', 'jumlah_pokok', 'varietas', 'jenis_pupuk', 'biaya'],
+          supportsPhotoZip: true,
+          headers: [
+            'nama',
+            'jumlah_pokok',
+            'varietas',
+            'jenis_pupuk',
+            'biaya',
+            'tanggal_tanam',
+            'detail_pupuk',
+            'panen_kg',
+            'harga_jual_per_kg',
+            'catatan',
+            'nama_petak_atau_siklus',
+            'nama_file_foto',
+            'keterangan_foto',
+          ],
           exampleRows: [
-            ['CONTOH - Bedengan 1', '100', 'Singkong Manis / Lokal', 'Pupuk Kompos / Kandang', '150000'],
-            ['CONTOH - Bedengan 2', '100', 'Singkong Gajah', 'Tanpa Pupuk (Kontrol)', '50000'],
+            [
+              'CONTOH - Bedengan 1',
+              '100',
+              'Singkong Manis / Lokal',
+              'Pupuk Kompos / Kandang',
+              '150000',
+              '01/02/2026',
+              'Kompos 2 karung + dolomit 10 kg',
+              '380',
+              '2000',
+              'Umbi besar & rata',
+              'Kebun Utama',
+              'bed1_awal.jpg; bed1_panen.jpg',
+              'Umur 1 bln; Hasil panen',
+            ],
+            [
+              'CONTOH - Bedengan 2',
+              '100',
+              'Singkong Gajah',
+              'Tanpa Pupuk (Kontrol)',
+              '50000',
+              '01/02/2026',
+              'Kontrol tanpa pupuk',
+              '0',
+              '1800',
+              'Belum panen',
+              '',
+              '',
+              '',
+            ],
           ],
           dropdownsByColLetter: {'D': bedFertilizers},
           instructions: [
-            'Isi data di sheet "Data" mulai baris ke-4.',
-            'Kolom nama dan jumlah_pokok WAJIB diisi (jumlah pokok > 0).',
-            'Kolom jenis_pupuk gunakan pilihan dari sheet "Pilihan".',
-            'Kolom biaya adalah biaya perlakuan (pupuk/bibit) dalam Rupiah (boleh 0).',
-            'Bedengan yang diimpor masuk ke siklus tanam aktif saat ini.',
+            'Kolom WAJIB: nama dan jumlah_pokok (> 0). Kolom lainnya boleh dikosongkan bila belum ada.',
+            'Kolom tanggal_tanam pakai format DD/MM/YYYY (bila kosong otomatis hari ini).',
+            'Kolom panen_kg isi 0 atau kosong jika bedengan belum dipanen; isi angka kg jika sudah panen.',
+            'Kolom nama_petak_atau_siklus OPSIONAL untuk memasukkan bedengan ke lahan/siklus tertentu.',
+            'Kolom nama_file_foto & keterangan_foto mendukung banyak foto (pisahkan dengan titik koma ;) lewat file .zip.',
           ],
         );
+
       case ImportDataType.panen:
         return const TemplateTypeSpec(
           type: ImportDataType.panen,
           title: 'Panen',
-          subtitle: 'Catatan hasil panen (kg), harga jual, pembeli, dan jenis jual.',
+          subtitle: 'Catatan berat panen (kg), harga jual/kg, pembeli, jenis jual & foto ZIP.',
           fileName: 'Template_UbiTrack_Panen.xlsx',
           dbTable: 'transactions',
+          supportsPhotoZip: true,
           headers: [
             'tanggal',
             'bedengan_atau_petak',
@@ -174,18 +329,423 @@ class ExcelTemplateService {
             'harga_per_kg',
             'pembeli',
             'jenis_penjualan',
+            'nama_petak_atau_siklus',
+            'nama_file_foto',
+            'keterangan_foto',
           ],
           exampleRows: [
-            ['10/11/2026', 'CONTOH - Kebun Utama', '500', '2000', 'Pak Budi', 'Mentah'],
-            ['18/11/2026', 'CONTOH - Bedengan 1', '120', '2500', 'Bu Sari', 'Keripik'],
+            [
+              '10/11/2026',
+              'CONTOH - Kebun Utama',
+              '500',
+              '2000',
+              'Pak Budi',
+              'Mentah',
+              'Kebun Utama',
+              'panen1.jpg',
+              'Timbang di kebun',
+            ],
+            [
+              '18/11/2026',
+              'CONTOH - Bedengan 1',
+              '120',
+              '2500',
+              'Bu Sari',
+              'Keripik',
+              '',
+              '',
+              '',
+            ],
           ],
           dropdownsByColLetter: {'F': harvestChannels},
           instructions: [
             'Format tanggal WAJIB DD/MM/YYYY (contoh: 10/11/2026).',
-            'Kolom berat_kg dan harga_per_kg WAJIB diisi dengan angka positif.',
-            'Desimal boleh memakai koma atau titik (contoh: 125,5 atau 125.5).',
+            'Kolom berat_kg dan harga_per_kg WAJIB diisi angka positif.',
             'Kolom jenis_penjualan pilih: Mentah, Keripik, Pakan, atau Gaplek.',
             'Total pemasukan (berat_kg x harga_per_kg) otomatis masuk ke Keuangan & Beranda.',
+            'Isi nama_petak_atau_siklus bila mengimpor panen dari beberapa lahan berbeda.',
+          ],
+        );
+
+      case ImportDataType.jadwal:
+        return const TemplateTypeSpec(
+          type: ImportDataType.jadwal,
+          title: 'Jadwal Kegiatan',
+          subtitle: 'Daftar jadwal olah lahan, tanam, pemupukan, penyiangan & panen.',
+          fileName: 'Template_UbiTrack_Jadwal.xlsx',
+          dbTable: 'schedule_tasks',
+          headers: [
+            'tanggal',
+            'kegiatan',
+            'kategori',
+            'catatan',
+            'status',
+            'nama_petak_atau_siklus',
+          ],
+          exampleRows: [
+            [
+              '10/01/2026',
+              'CONTOH - Tebar Dolomit & Olah Guludan',
+              'persiapan',
+              'Dosis 150 kg/ha sesuai pH',
+              'done',
+              'Kebun Utama',
+            ],
+            [
+              '15/02/2026',
+              'CONTOH - Pupuk Susulan 1 (Urea + KCl)',
+              'pupuk',
+              'Jarak 10 cm dari pangkal batang',
+              'pending',
+              '',
+            ],
+          ],
+          dropdownsByColLetter: {
+            'C': taskCategories,
+            'E': taskStatuses,
+          },
+          instructions: [
+            'Kolom WAJIB: tanggal (DD/MM/YYYY) dan kegiatan.',
+            'Kolom kategori pilih: persiapan, tanam, pupuk, rawat, hama, atau panen.',
+            'Kolom status pilih: pending (belum), done (selesai), atau cancelled (batal). Default: pending.',
+            'Jadwal yang diimpor otomatis ikut menghitung Diagram Donut & Tracker 7 Tahap Progres!',
+          ],
+        );
+
+      case ImportDataType.petak:
+        return const TemplateTypeSpec(
+          type: ImportDataType.petak,
+          title: 'Petak & Siklus Tanam (Multi-Lahan)',
+          subtitle: 'Tambah banyak lahan & musim tanam sekaligus (otomatis buat jadwal standar).',
+          fileName: 'Template_UbiTrack_Petak_Siklus.xlsx',
+          dbTable: 'plots',
+          headers: [
+            'nama_petak',
+            'luas_ha',
+            'jenis_tanah',
+            'ph_tanah',
+            'nama_siklus',
+            'varietas',
+            'jarak_baris_cm',
+            'jarak_tanam_cm',
+            'tanggal_tanam',
+          ],
+          exampleRows: [
+            [
+              'CONTOH - Lahan Bukit Utara',
+              '0,5',
+              'Ultisol Merah Kuning',
+              '5,2',
+              'MT 1 2026',
+              'Singkong Manis / Lokal',
+              '100',
+              '80',
+              '01/02/2026',
+            ],
+            [
+              'CONTOH - Lahan Pinggir Sungai',
+              '0,75',
+              'Aluvial',
+              '5,8',
+              'MT 1 2026',
+              'Singkong Gajah',
+              '100',
+              '100',
+              '15/02/2026',
+            ],
+          ],
+          dropdownsByColLetter: {},
+          instructions: [
+            'Cocok jika Anda mengelola beberapa lahan berbeda sekaligus!',
+            'Kolom WAJIB: nama_petak, luas_ha (> 0), nama_siklus, dan tanggal_tanam (DD/MM/YYYY).',
+            'Angka desimal boleh memakai koma (0,5) atau titik (0.5).',
+            'Jika nama_petak sama dengan petak yang sudah ada, aplikasi otomatis menambahkan siklus baru pada petak tersebut.',
+            'Setiap siklus baru otomatis dibuatkan jadwal budidaya lengkap dari tanggal tanam.',
+          ],
+        );
+
+      case ImportDataType.hargaPembeli:
+        return const TemplateTypeSpec(
+          type: ImportDataType.hargaPembeli,
+          title: 'Harga Pembeli / Tengkulak',
+          subtitle: 'Daftar perbandingan harga beli umbi, gaplek, keripik & nomor WA pembeli.',
+          fileName: 'Template_UbiTrack_Harga_Pembeli.xlsx',
+          dbTable: 'buyer_prices',
+          headers: [
+            'nama_pembeli',
+            'jenis_produk',
+            'harga_per_kg',
+            'lokasi',
+            'no_wa',
+            'tanggal',
+            'catatan',
+          ],
+          exampleRows: [
+            [
+              'CONTOH - Pak Hendra (Tengkulak)',
+              'Umbi Mentah',
+              '2100',
+              'Pasar Barong Tongkok',
+              '081234567890',
+              '12/06/2026',
+              'Ambil langsung di kebun',
+            ],
+            [
+              'CONTOH - Koperasi Tani Makmur',
+              'Keripik',
+              '28000',
+              'Melak',
+              '085211223344',
+              '15/06/2026',
+              'Minimal 20 kg kemasan rapi',
+            ],
+          ],
+          dropdownsByColLetter: {'B': buyerProductTypes},
+          instructions: [
+            'Kolom WAJIB: nama_pembeli dan harga_per_kg (> 0).',
+            'Kolom jenis_produk pilih: Umbi Mentah, Gaplek, Keripik, atau Pakan / Silase.',
+            'Kolom tanggal format DD/MM/YYYY (bila kosong otomatis hari ini).',
+          ],
+        );
+
+      case ImportDataType.kelompokTani:
+        return const TemplateTypeSpec(
+          type: ImportDataType.kelompokTani,
+          title: 'Anggota Kelompok Tani',
+          subtitle: 'Daftar anggota kelompok tani, luas lahan, varietas & perkiraan panen.',
+          fileName: 'Template_UbiTrack_Kelompok_Tani.xlsx',
+          dbTable: 'group_members',
+          headers: [
+            'nama_anggota',
+            'luas_ha',
+            'varietas',
+            'tanggal_tanam',
+            'perkiraan_panen_ton',
+            'no_wa',
+            'catatan',
+          ],
+          exampleRows: [
+            [
+              'CONTOH - Pak Suryadi',
+              '0,5',
+              'Singkong Manis / Lokal',
+              '01/02/2026',
+              '7,5',
+              '081345678901',
+              'Lahan dekat balai kampung',
+            ],
+            [
+              'CONTOH - Bu Rahmawati',
+              '1,0',
+              'Singkong Gajah',
+              '15/02/2026',
+              '16',
+              '082198765432',
+              'Siap panen bersama',
+            ],
+          ],
+          dropdownsByColLetter: {},
+          instructions: [
+            'Kolom WAJIB: nama_anggota, luas_ha (> 0), dan tanggal_tanam (DD/MM/YYYY).',
+            'Kolom perkiraan_panen_ton boleh dikosongkan (otomatis 0 bila kosong).',
+            'Berguna untuk menggabungkan rencana panen seluruh anggota kelompok tani.',
+          ],
+        );
+
+      case ImportDataType.hama:
+        return const TemplateTypeSpec(
+          type: ImportDataType.hama,
+          title: 'Pengamatan Hama & Dataset Foto',
+          subtitle: 'Impor data hama/dummy + banyak foto & keterangan lewat 1 file .zip!',
+          fileName: 'Template_UbiTrack_Hama_Dataset.xlsx',
+          dbTable: 'pest_logs',
+          supportsPhotoZip: true,
+          headers: [
+            'tanggal',
+            'nama_petak_atau_siklus',
+            'dugaan_hama',
+            'label_manual',
+            'bagian_tanaman',
+            'umur_hst',
+            'cuaca',
+            'umur_gejala_hari',
+            'tindakan',
+            'catatan',
+            'nama_file_foto',
+            'keterangan_foto',
+          ],
+          exampleRows: [
+            [
+              '10/04/2026',
+              'Kebun Utama',
+              'CONTOH - Tungau Merah',
+              'tungau_merah',
+              'Daun',
+              '65',
+              'Kemarau Panas',
+              '3',
+              'Semprot air sabun di bawah daun',
+              'Serangan ringan di pinggir bedengan',
+              'tungau_atas.jpg; tungau_bawah.jpg',
+              'Daun atas berbintik; Bawah daun ada jaring',
+            ],
+            [
+              '12/04/2026',
+              '',
+              'CONTOH - Tanaman Sehat',
+              'sehat',
+              'Daun',
+              '67',
+              'Cerah',
+              '0',
+              'Tidak perlu tindakan',
+              'Sampel sehat untuk dataset',
+              'sehat_01.jpg',
+              'Daun hijau segar',
+            ],
+          ],
+          dropdownsByColLetter: {
+            'D': pestManualLabels,
+            'E': plantParts,
+            'G': weathers,
+          },
+          instructions: [
+            'Mendukung 2 cara impor: (1) File Excel .xlsx/.csv saja (untuk simulasi/data dummy), ATAU (2) 1 file .zip berisi Excel ini + file foto (.jpg/.png)!',
+            'Kolom WAJIB: tanggal (DD/MM/YYYY) dan dugaan_hama.',
+            'Kolom label_manual pilih dari sheet "Pilihan" (tungau_merah, kutu_putih, hawar_bakteri, busuk_akar, virus_mosaik, babi_tikus, sehat, belum_pasti).',
+            'Untuk banyak foto dalam 1 baris: pisahkan nama file dengan titik koma (;), contoh: foto1.jpg; foto2.jpg.',
+            'Keterangan masing-masing foto juga dipisahkan dengan titik koma (;), contoh: Daun atas; Daun bawah.',
+            'Semua foto yang berhasil dicocokkan di dalam .zip otomatis masuk ke Dataset Foto dan ikut tampil di Laporan PDF!',
+          ],
+        );
+
+      case ImportDataType.kalkulator:
+        return const TemplateTypeSpec(
+          type: ImportDataType.kalkulator,
+          title: 'Kalkulator Bibit, Pupuk & HOK (Multi-Skenario)',
+          subtitle: 'Simulasikan banyak skenario luas/jarak/pH/dosis sekaligus dari Excel!',
+          fileName: 'Template_UbiTrack_Kalkulator.xlsx',
+          dbTable: '',
+          isSimulationBatch: true,
+          headers: [
+            'nama_skenario',
+            'luas_ha',
+            'jarak_baris_cm',
+            'jarak_tanam_cm',
+            'ph_tanah',
+            'urea_kg_ha',
+            'sp36_kg_ha',
+            'kcl_kg_ha',
+            'kandang_min_ton_ha',
+            'kandang_max_ton_ha',
+            'skenario_panen',
+          ],
+          exampleRows: [
+            [
+              'CONTOH - Lahan 0,5 ha Standar',
+              '0,5',
+              '100',
+              '80',
+              '5,0',
+              '200',
+              '100',
+              '150',
+              '10',
+              '20',
+              'Konservatif',
+            ],
+            [
+              'CONTOH - Lahan 1 ha Rapat',
+              '1,0',
+              '80',
+              '80',
+              '5,5',
+              '220',
+              '120',
+              '160',
+              '12',
+              '20',
+              'Normal',
+            ],
+          ],
+          dropdownsByColLetter: {'K': harvestScenarios},
+          instructions: [
+            'Isi sebanyak mungkin skenario lahan di sheet "Data" mulai baris ke-4.',
+            'Kolom WAJIB: nama_skenario dan luas_ha (> 0). Kolom lainnya bila kosong memakai standar UbiTrack.',
+            'Kolom skenario_panen pilih: Konservatif (10-15 t/ha), Normal (15-20 t/ha), atau Optimis (20-25 t/ha).',
+            'Saat diimpor, UbiTrack menghitung seluruh skenario otomatis dalam tabel perbandingan & hasilnya bisa diekspor kembali ke Excel!',
+          ],
+        );
+
+      case ImportDataType.simulasiOlahan:
+        return const TemplateTypeSpec(
+          type: ImportDataType.simulasiOlahan,
+          title: 'Simulasi Olahan Bisnis (Multi-Skenario)',
+          subtitle: 'Bandingkan banyak skenario Jual Mentah vs Keripik vs Pakan/Silase dari Excel!',
+          fileName: 'Template_UbiTrack_Simulasi_Olahan.xlsx',
+          dbTable: '',
+          isSimulationBatch: true,
+          headers: [
+            'nama_skenario',
+            'panen_segar_kg',
+            'harga_mentah_kg',
+            'rendemen_keripik_persen',
+            'harga_keripik_kg',
+            'upah_keripik_kg',
+            'minyak_kg',
+            'kemasan_kg',
+            'bahan_bakar_kg',
+            'biaya_pirt',
+            'risiko_tak_laku_persen',
+            'hari_kerja_sendiri',
+            'upah_harian',
+            'rendemen_pakan_persen',
+            'nilai_pakan_kg',
+            'biaya_pakan_kg',
+          ],
+          exampleRows: [
+            [
+              'CONTOH - Uji Skala Kecil 50 kg',
+              '50',
+              '1800',
+              '32',
+              '28000',
+              '1200',
+              '1500',
+              '700',
+              '500',
+              '0',
+              '10',
+              '1',
+              '100000',
+              '85',
+              '2600',
+              '450',
+            ],
+            [
+              'CONTOH - Produksi 1.000 kg + PIRT',
+              '1000',
+              '2000',
+              '30',
+              '30000',
+              '1200',
+              '1500',
+              '700',
+              '500',
+              '150000',
+              '10',
+              '8',
+              '100000',
+              '85',
+              '2600',
+              '450',
+            ],
+          ],
+          dropdownsByColLetter: {},
+          instructions: [
+            'Isi sebanyak mungkin skenario olahan di sheet "Data" mulai baris ke-4.',
+            'Kolom WAJIB: nama_skenario dan panen_segar_kg (> 0). Kolom biaya/rendemen yang dikosongkan memakai nilai standar.',
+            'Saat diimpor, UbiTrack menampilkan perbandingan lengkap Laba Bersih & Laba/Jam seluruh skenario sekaligus!',
           ],
         );
     }
@@ -195,24 +755,26 @@ class ExcelTemplateService {
   static Uint8List generateTemplateXlsx(ImportDataType type) {
     final spec = specFor(type);
 
-    // Sheet 1: Petunjuk
     final petunjukRows = <List<Object>>[
       ['PETUNJUK PENGISIAN TEMPLATE UBITRACK - ${spec.title.toUpperCase()}'],
       ['No', 'Aturan Pengisian'],
       ...spec.instructions.asMap().entries.map((e) => [e.key + 1, e.value]),
       ['', ''],
       ['Format Tanggal', 'DD/MM/YYYY (contoh: 25/08/2026)'],
-      ['Format Angka', 'Angka murni (150000) atau format Indonesia (Rp 150.000)'],
+      ['Format Angka', 'Angka murni (150000) atau format Indonesia (Rp 150.000 / 0,5)'],
       ['Baris Contoh', '2 baris awal di sheet Data bertanda CONTOH tidak ikut diimpor.'],
+      if (spec.supportsPhotoZip)
+        [
+          'Impor ZIP + Foto',
+          'Satukan file Excel ini + file foto (.jpg/.png) ke dalam 1 file .zip. Pisahkan banyak nama foto dengan titik koma (;).',
+        ],
     ];
 
-    // Sheet 2: Data
     final dataRows = <List<Object>>[
       spec.headers,
       ...spec.exampleRows,
     ];
 
-    // Sheet 3: Pilihan (satu kolom per daftar dropdown)
     final dropdownEntries = spec.dropdownsByColLetter.entries.toList();
     final maxOptions = dropdownEntries.fold<int>(
       0,
@@ -221,7 +783,7 @@ class ExcelTemplateService {
     final pilihanRows = <List<Object>>[];
     if (dropdownEntries.isEmpty) {
       pilihanRows.add(['Keterangan']);
-      pilihanRows.add(['Tidak ada pilihan khusus untuk jenis data ini.']);
+      pilihanRows.add(['Tidak ada pilihan dropdown khusus untuk jenis data ini.']);
     } else {
       pilihanRows.add(
         dropdownEntries.map((e) => 'Pilihan Kolom ${e.key}').toList(),
@@ -235,7 +797,6 @@ class ExcelTemplateService {
       }
     }
 
-    // Bangun XML dataValidations untuk sheet Data (baris 2 s/d 500)
     final dvBuf = StringBuffer();
     if (dropdownEntries.isNotEmpty) {
       dvBuf.write('<dataValidations count="${dropdownEntries.length}">');
@@ -265,6 +826,33 @@ class ExcelTemplateService {
     ]);
   }
 
+  /// Menghasilkan 1 file `.zip` berisi SELURUH 12 template `.xlsx` + panduan singkat.
+  static Uint8List generateAllTemplatesZip() {
+    final entries = <String, Uint8List>{};
+    final guideLines = <String>[
+      'PAKET LENGKAP TEMPLATE EXCEL UBITRACK (12 TEMPLATE)',
+      '===================================================',
+      'Cara pakai:',
+      '1. Pilih file template sesuai kebutuhan lalu isi pada sheet "Data" mulai baris ke-4.',
+      '2. Biarkan atau hapus 2 baris CONTOH (baris bertanda CONTOH otomatis dilewati).',
+      '3. Impor melalui menu "Lainnya > Template dan Impor Data" atau tombol Excel di pojok atas layar terkait.',
+      '4. Untuk mengimpor data beserta banyak foto sekaligus (Hama/Dataset, Bedengan, Inventaris, Transaksi, Panen):',
+      '   - Isi kolom nama_file_foto (pisahkan banyak foto dengan tanda ; misalnya: foto1.jpg; foto2.jpg)',
+      '   - Isi kolom keterangan_foto (opsional, pisahkan dengan tanda ;)',
+      '   - Kemas file Excel + semua file foto ke dalam 1 file .zip, lalu impor file .zip tersebut.',
+      '',
+      'Daftar Template:',
+    ];
+    for (final t in ImportDataType.values) {
+      final spec = specFor(t);
+      entries[spec.fileName] = generateTemplateXlsx(t);
+      guideLines.add('- ${spec.fileName} : ${spec.title}');
+    }
+    entries['CARA_PAKAI_TEMPLATE.txt'] =
+        Uint8List.fromList(utf8.encode(guideLines.join('\r\n')));
+    return ZipBackupService.encodeZipStored(entries);
+  }
+
   /// Membuat file Excel sederhana berisi daftar baris bermasalah beserta alasan errornya.
   static Uint8List generateErrorReportXlsx({
     required String title,
@@ -287,6 +875,20 @@ class ExcelTemplateService {
     ];
     return _buildMultiSheetXlsx([
       _TemplateSheetXml(name: 'Daftar_Error', rows: rows),
+    ]);
+  }
+
+  /// Mengekspor tabel hasil simulasi multi-skenario (Kalkulator / Simulasi Olahan) ke Excel `.xlsx`.
+  static Uint8List generateBatchResultXlsx({
+    required String sheetName,
+    required List<String> headers,
+    required List<List<Object>> dataRows,
+  }) {
+    return _buildMultiSheetXlsx([
+      _TemplateSheetXml(
+        name: sheetName,
+        rows: [headers, ...dataRows],
+      ),
     ]);
   }
 

@@ -862,6 +862,16 @@ class ExportService {
           totalExpense: financeSummary.totalExpense,
         ),
         pw.SizedBox(height: 10),
+        ..._buildLifecycle7StagePdf(
+          plots: plots,
+          cycles: cycles,
+          tasks: tasks,
+          beds: filteredBeds,
+          transactions: filteredTx,
+          pestLogs: filteredLogs,
+          seedStocks: seedStocks,
+        ),
+        pw.SizedBox(height: 10),
         _sectionTitle('Rekap Biaya per Kategori'),
         _styledTable(
           headers: const ['Kelompok Biaya', 'Total (Rp)', 'Porsi'],
@@ -1794,6 +1804,72 @@ class ExportService {
         ],
       ),
     );
+  }
+
+  static List<pw.Widget> _buildLifecycle7StagePdf({
+    required List<Plot> plots,
+    required List<PlantingCycle> cycles,
+    required List<ScheduleTask> tasks,
+    required List<PlantingBed> beds,
+    required List<FarmTransaction> transactions,
+    required List<PestLog> pestLogs,
+    required List<SeedStock> seedStocks,
+  }) {
+    if (cycles.isEmpty) return const [];
+    final activeCycle = cycles.firstWhere(
+      (c) => c.status == 'aktif',
+      orElse: () => cycles.first,
+    );
+    final activePlot = plots
+        .where((p) => p.id == activeCycle.plotId)
+        .cast<Plot?>()
+        .firstOrNull;
+    final cycleTasks =
+        tasks.where((t) => t.cycleId == activeCycle.id).toList();
+    final cycleBeds =
+        beds.where((b) => b.cycleId == activeCycle.id).toList();
+    final cycleTxs =
+        transactions.where((t) => t.cycleId == activeCycle.id).toList();
+    final cyclePests =
+        pestLogs.where((l) => l.cycleId == activeCycle.id).toList();
+
+    final lifecycle = ProgressAnalyticsService.computeLifecycleProgress(
+      plot: activePlot,
+      cycle: activeCycle,
+      cycleTasks: cycleTasks,
+      cycleBeds: cycleBeds,
+      cycleTransactions: cycleTxs,
+      cyclePestLogs: cyclePests,
+      seedStocks: seedStocks,
+    );
+
+    return [
+      _sectionTitle(
+        'Alur Progres Utuh 7 Tahap (${activeCycle.name} - Total ${lifecycle.totalPercent}%)',
+      ),
+      _styledTable(
+        fontSize: 8.2,
+        headers: const ['No', 'Tahap Budidaya', 'Bobot', 'Progres', 'Status'],
+        columnWidths: const {
+          0: pw.FixedColumnWidth(24),
+          1: pw.FlexColumnWidth(2.2),
+          2: pw.FixedColumnWidth(40),
+          3: pw.FixedColumnWidth(44),
+          4: pw.FlexColumnWidth(2.5),
+        },
+        data: lifecycle.stages
+            .map(
+              (s) => [
+                '${s.stepNumber}',
+                s.title,
+                '${s.weightPercent}%',
+                '${s.percent}%',
+                s.detail,
+              ],
+            )
+            .toList(),
+      ),
+    ];
   }
 
   static List<pw.Widget> _buildSummaryDonutChartsPdf({
