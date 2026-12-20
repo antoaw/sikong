@@ -138,7 +138,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
 
     await widget.appState.updateFarmerProfile(
-      name: _nameCtrl.text.isEmpty ? 'Petani SiKong' : _nameCtrl.text,
+      name: _nameCtrl.text.isEmpty ? 'Petani UbiTrack' : _nameCtrl.text,
       farmerGroup: _groupCtrl.text,
       village: _villageCtrl.text,
       timezone: _timezone,
@@ -260,7 +260,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         filename: filename,
         bytes: bytes,
         mimeType: 'application/pdf',
-        message: 'Laporan Akhir Menyeluruh SiKong — ${farmer.name}',
+        message: 'Laporan Akhir Menyeluruh UbiTrack — ${farmer.name}',
       );
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -294,7 +294,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         bytes: bytes,
         mimeType:
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        message: 'Laporan Akhir Menyeluruh Excel (.xlsx) SiKong — ${farmer.name}',
+        message: 'Laporan Akhir Menyeluruh Excel (.xlsx) UbiTrack — ${farmer.name}',
       );
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -310,7 +310,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         bytes: res.bytes,
         mimeType: 'application/zip',
         message:
-            'Cadangan Data & Foto SiKong (${res.filename}). Simpan ke WhatsApp, Google Drive, atau penyimpanan HP.',
+            'Cadangan Data & Foto UbiTrack (${res.filename}). Simpan ke WhatsApp, Google Drive, atau penyimpanan HP.',
       );
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -471,7 +471,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   const Padding(
                     padding: EdgeInsets.only(bottom: 10),
                     child: Text(
-                      'Belum ada file SiKong_Backup_*.zip di folder cadangan/Download HP.',
+                      'Belum ada file UbiTrack_Backup_*.zip di folder cadangan/Download HP.',
                       style: TextStyle(fontSize: 12, color: Colors.black54),
                     ),
                   ),
@@ -484,7 +484,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   controller: pasteCtrl,
                   maxLines: 4,
                   decoration: const InputDecoration(
-                    hintText: '{"app": "SiKong", ...}',
+                    hintText: '{"app": "UbiTrack", ...}',
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -528,7 +528,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   setState(() => _loaded = false);
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text('Berhasil memulihkan $count data SiKong!'),
+                      content: Text('Berhasil memulihkan $count data UbiTrack!'),
                     ),
                   );
                 } catch (e) {
@@ -762,7 +762,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              farmer?.name ?? 'Petani SiKong',
+                              farmer?.name ?? 'Petani UbiTrack',
                               style: const TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,
@@ -1262,7 +1262,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 10),
                   const Text(
-                    'SiKong v${AppConfig.appVersion} • Offline-First + Cloud Ready',
+                    'UbiTrack v${AppConfig.appVersion} • Offline-First + Cloud Ready',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 11, color: Colors.grey),
                   ),

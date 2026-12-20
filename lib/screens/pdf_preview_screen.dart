@@ -116,7 +116,7 @@ class _PdfPreviewScreenState extends State<PdfPreviewScreen> {
       await BackupService.shareBinaryFile(
         filename: widget.fileName,
         bytes: bytes,
-        message: 'Laporan SiKong (${widget.fileName})',
+        message: 'Laporan UbiTrack (${widget.fileName})',
         mimeType: 'application/pdf',
       );
     } catch (e) {
@@ -140,22 +140,35 @@ class _PdfPreviewScreenState extends State<PdfPreviewScreen> {
       }
 
       String? savedPath;
-      // Coba simpan ke folder Download Android lebih dulu; bila izin penyimpanan ditolak,
-      // otomatis fallback ke folder dokumen aplikasi tanpa crash.
-      final downloadDir = Directory('/storage/emulated/0/Download');
-      try {
-        if (await downloadDir.exists()) {
-          final dest = p.join(downloadDir.path, widget.fileName);
-          await File(dest).writeAsBytes(bytes, flush: true);
-          savedPath = dest;
+      if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+        try {
+          final dl = await getDownloadsDirectory();
+          if (dl != null && await dl.exists()) {
+            final dest = p.join(dl.path, widget.fileName);
+            await File(dest).writeAsBytes(bytes, flush: true);
+            savedPath = dest;
+          }
+        } catch (_) {
+          savedPath = null;
         }
-      } catch (_) {
-        savedPath = null;
+      } else {
+        // Coba simpan ke folder Download Android lebih dulu; bila izin penyimpanan ditolak,
+        // otomatis fallback ke folder dokumen aplikasi tanpa crash.
+        final downloadDir = Directory('/storage/emulated/0/Download');
+        try {
+          if (await downloadDir.exists()) {
+            final dest = p.join(downloadDir.path, widget.fileName);
+            await File(dest).writeAsBytes(bytes, flush: true);
+            savedPath = dest;
+          }
+        } catch (_) {
+          savedPath = null;
+        }
       }
 
       if (savedPath == null) {
         final appDir = await getApplicationDocumentsDirectory();
-        final reportDir = Directory(p.join(appDir.path, 'sikong_reports'));
+        final reportDir = Directory(p.join(appDir.path, 'ubitrack_reports'));
         if (!await reportDir.exists()) {
           await reportDir.create(recursive: true);
         }

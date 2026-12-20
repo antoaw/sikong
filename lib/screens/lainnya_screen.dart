@@ -43,14 +43,14 @@ class LainnyaScreen extends StatelessWidget {
                 child: const Icon(Icons.person, color: Colors.white, size: 28),
               ),
               title: Text(
-                farmer?.name ?? 'Petani SiKong',
+                farmer?.name ?? 'Petani UbiTrack',
                 style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               subtitle: Text(
-                '${farmer?.farmerGroup ?? ''} • ${farmer?.village ?? ''}\nSiKong v${AppConfig.appVersion} (100% Offline)',
+                '${farmer?.farmerGroup ?? ''} • ${farmer?.village ?? ''}\nUbiTrack v${AppConfig.appVersion} (100% Offline)',
                 style: const TextStyle(fontSize: 13.5),
               ),
               trailing: const Icon(Icons.chevron_right),

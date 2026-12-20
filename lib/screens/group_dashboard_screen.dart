@@ -243,7 +243,7 @@ class GroupDashboardScreen extends StatelessWidget {
     required double totalEstTon,
   }) {
     final buf = StringBuffer();
-    buf.writeln('*REKAP KELOMPOK TANI SINGKONG (SiKong)*');
+    buf.writeln('*REKAP KELOMPOK TANI SINGKONG (UbiTrack)*');
     buf.writeln('Kelompok: $groupName');
     buf.writeln('Jumlah Petani: ${members.length + 1} orang');
     buf.writeln('Total Luas Lahan: ${totalAreaHa.toStringAsFixed(2)} ha');

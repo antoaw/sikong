@@ -51,7 +51,7 @@ class DashboardScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('SiKong v${AppConfig.appVersion} • Singkong'),
+        title: const Text('UbiTrack v${AppConfig.appVersion} • Singkong'),
         actions: [
           IconButton(
             tooltip: 'Riwayat Aktivitas & Jurnal',
@@ -472,7 +472,7 @@ class DashboardScreen extends StatelessWidget {
                   filename: res.filename,
                   bytes: res.bytes,
                   mimeType: 'application/zip',
-                  message: 'Cadangan data & foto SiKong (${res.filename})',
+                  message: 'Cadangan data & foto UbiTrack (${res.filename})',
                 );
               },
               child: const Text('Cadangkan', style: TextStyle(fontSize: 12)),

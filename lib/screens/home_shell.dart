@@ -8,7 +8,7 @@ import 'login_screen.dart';
 import 'scan_camera_screen.dart';
 import 'uang_hub_screen.dart';
 
-/// Navigasi utama SiKong (Fase 9):
+/// Navigasi utama UbiTrack (Fase 9):
 /// Menu bawah 5 tombol: Beranda | Kebun | SCAN (tengah menonjol) | Uang | Lainnya.
 class HomeShell extends StatefulWidget {
   final AppState appState;
@@ -80,7 +80,7 @@ class _HomeShellState extends State<HomeShell> {
                   CircularProgressIndicator(),
                   SizedBox(height: 12),
                   Text(
-                    'Memuat data kebun SiKong...',
+                    'Memuat data kebun UbiTrack...',
                     style: TextStyle(fontSize: 16),
                   ),
                 ],

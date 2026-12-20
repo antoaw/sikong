@@ -79,7 +79,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                         filename: 'sikong_keuangan_$safeName.csv',
                         content: csv,
                         message:
-                            'Data transaksi keuangan SiKong — ${cycle.name}',
+                            'Data transaksi keuangan UbiTrack — ${cycle.name}',
                       );
                     },
                   ),

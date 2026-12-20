@@ -44,10 +44,19 @@ class _ScanCameraScreenState extends State<ScanCameraScreen>
   String? _cameraError;
   String _selectedPart = 'Daun';
 
+  bool get _isDesktop =>
+      !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (_isDesktop) {
+      _needsPrePermissionIntro = false;
+      _cameraError =
+          'Mode Laptop/Komputer: pilih foto daun, batang, atau umbi dari folder komputer Anda untuk cek kualitas, beri Label Manual, dan catat gejala.';
+      return;
+    }
     // Jika pengguna sudah pernah membuka kamera/menutup panduan sebelumnya, langsung inisialisasi;
     // sebaliknya tampilkan penjelasan singkat izin kamera yang ramah terlebih dahulu.
     if (widget.appState.hidePhotoGuide) {
@@ -90,9 +99,10 @@ class _ScanCameraScreenState extends State<ScanCameraScreen>
 
   Future<void> _initCamera() async {
     if (_initializing) return;
-    if (kIsWeb) {
+    if (kIsWeb || _isDesktop) {
       setState(() {
-        _cameraError = 'Kamera langsung tidak tersedia di peramban web. Gunakan tombol Galeri.';
+        _cameraError =
+            'Mode Laptop/Komputer: gunakan tombol Galeri untuk memilih foto tanaman dari komputer Anda.';
       });
       return;
     }
@@ -326,9 +336,9 @@ class _ScanCameraScreenState extends State<ScanCameraScreen>
         title: const Text('Cara Mengaktifkan Izin Kamera'),
         content: const Text(
           '1. Buka Pengaturan HP Android Anda.\n'
-          '2. Pilih Aplikasi > SiKong > Izin (Permissions).\n'
+          '2. Pilih Aplikasi > UbiTrack > Izin (Permissions).\n'
           '3. Aktifkan izin Kamera.\n'
-          '4. Kembali ke SiKong lalu tekan "Coba Buka Kamera Lagi".',
+          '4. Kembali ke UbiTrack lalu tekan "Coba Buka Kamera Lagi".',
           style: TextStyle(fontSize: 15, height: 1.45),
         ),
         actions: [
@@ -381,7 +391,7 @@ class _ScanCameraScreenState extends State<ScanCameraScreen>
               ),
               const SizedBox(height: 20),
               const Text(
-                'SiKong Memerlukan Izin Kamera',
+                'UbiTrack Memerlukan Izin Kamera',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: Colors.white,

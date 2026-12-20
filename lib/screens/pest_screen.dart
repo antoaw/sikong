@@ -271,7 +271,7 @@ class _PestScreenState extends State<PestScreen> {
     await BackupService.shareFileContent(
       filename: 'sikong_dataset_manifest_$tag.json',
       content: jsonStr,
-      message: 'Manifest Dataset Foto Kebun SiKong (${samples.length} foto).',
+      message: 'Manifest Dataset Foto Kebun UbiTrack (${samples.length} foto).',
     );
   }
 

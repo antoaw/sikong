@@ -75,7 +75,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       const SizedBox(height: 12),
                       const Text(
-                        'Masuk ke SiKong',
+                        'Masuk ke UbiTrack',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 22,

@@ -4,7 +4,7 @@ import '../services/backup_service.dart';
 import '../services/help_service.dart';
 import 'glossary_screen.dart';
 
-/// Tur pertama (5 layar singkat, bisa dilewati) saat pertama kali membuka SiKong
+/// Tur pertama (5 layar singkat, bisa dilewati) saat pertama kali membuka UbiTrack
 /// atau saat pengguna memilih "Ulangi Tur" di Panduan Penggunaan.
 class OnboardingTourScreen extends StatefulWidget {
   final VoidCallback onFinish;
@@ -199,7 +199,7 @@ class _OnboardingTourScreenState extends State<OnboardingTourScreen> {
                         }
                       },
                       child: Text(
-                        isLast ? 'Mulai Pakai SiKong' : 'Lanjut',
+                        isLast ? 'Mulai Pakai UbiTrack' : 'Lanjut',
                         style: const TextStyle(fontSize: 16),
                       ),
                     ),
@@ -258,9 +258,9 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
       final bytes = await HelpService.generateHelpGuidePdf(bundle);
       final stamp = DateFormat('yyyyMMdd').format(DateTime.now());
       await BackupService.shareBinaryFile(
-        filename: 'Panduan_SiKong_$stamp.pdf',
+        filename: 'Panduan_UbiTrack_$stamp.pdf',
         bytes: bytes,
-        message: 'Panduan Penggunaan SiKong (Offline) untuk Kelompok Tani.',
+        message: 'Panduan Penggunaan UbiTrack (Offline) untuk Kelompok Tani.',
         mimeType: 'application/pdf',
       );
     } catch (e) {

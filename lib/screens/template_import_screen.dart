@@ -31,7 +31,7 @@ class _TemplateImportScreenState extends State<TemplateImportScreen> {
       await BackupService.shareBinaryFile(
         filename: spec.fileName,
         bytes: bytes,
-        message: 'Template Excel SiKong (${spec.title}). Isi di sheet Data lalu impor kembali ke SiKong.',
+        message: 'Template Excel UbiTrack (${spec.title}). Isi di sheet Data lalu impor kembali ke UbiTrack.',
         mimeType:
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       );
@@ -372,7 +372,7 @@ class _ImportPreviewScreenState extends State<_ImportPreviewScreen> {
     );
     final stamp = DateFormat('yyyyMMdd').format(DateTime.now());
     await BackupService.shareBinaryFile(
-      filename: 'Error_Impor_SiKong_${spec.type.name}_$stamp.xlsx',
+      filename: 'Error_Impor_UbiTrack_${spec.type.name}_$stamp.xlsx',
       bytes: bytes,
       message: 'Daftar baris bermasalah saat impor ${spec.title}.',
       mimeType:
