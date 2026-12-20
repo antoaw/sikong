@@ -2,7 +2,7 @@
   {"istilah": "HST", "kategori": "Lahan dan Tanam", "arti": "Hari Setelah Tanam. Umur tanaman dihitung sejak stek ditanam.", "contoh": "\"Umur 30 HST\" berarti tanaman sudah 30 hari ditanam."},
   {"istilah": "Stek", "kategori": "Lahan dan Tanam", "arti": "Potongan batang singkong yang ditanam sebagai bibit. Biasanya sepanjang 20-25 cm dengan 4-5 mata tunas.", "contoh": "Satu batang induk bisa dipotong jadi beberapa stek."},
   {"istilah": "Guludan", "kategori": "Lahan dan Tanam", "arti": "Tanah yang ditinggikan memanjang seperti gundukan tempat menanam singkong, supaya air tidak menggenang dan umbi mudah membesar.", "contoh": "Stek ditanam di atas guludan."},
-  {"istilah": "Bedengan", "kategori": "Lahan dan Tanam", "arti": "Petak kecil untuk uji coba. Di SiKong dipakai untuk membandingkan perlakuan, misalnya pupuk kimia dengan pupuk kandang.", "contoh": "Bedengan 1 pakai pupuk kimia, Bedengan 2 pakai kompos."},
+  {"istilah": "Bedengan", "kategori": "Lahan dan Tanam", "arti": "Petak kecil untuk uji coba. Di UbiTrack dipakai untuk membandingkan perlakuan, misalnya pupuk kimia dengan pupuk kandang.", "contoh": "Bedengan 1 pakai pupuk kimia, Bedengan 2 pakai kompos."},
   {"istilah": "Petak", "kategori": "Lahan dan Tanam", "arti": "Satu bidang lahan di kebun yang dicatat dalam aplikasi.", "contoh": "Kebun Utama 0,5 ha adalah satu petak."},
   {"istilah": "Siklus / Musim Tanam", "kategori": "Lahan dan Tanam", "arti": "Satu putaran kegiatan dari tanam sampai panen pada satu petak.", "contoh": "Musim Tanam 1 (2026)."},
   {"istilah": "Sulam", "kategori": "Lahan dan Tanam", "arti": "Mengganti tanaman yang mati atau tidak tumbuh dengan stek baru.", "contoh": "Disiapkan cadangan bibit 5-10% untuk menyulam."},
@@ -36,7 +36,7 @@
   {"istilah": "Busuk akar/umbi", "kategori": "Hama dan Penyakit", "arti": "Akar atau umbi menjadi lunak, hitam, dan berbau. Sering terjadi di tanah yang tergenang.", "contoh": "Buat parit supaya air tidak menggenang."},
   {"istilah": "Babi hutan", "kategori": "Hama dan Penyakit", "arti": "Hewan liar yang membongkar guludan dan memakan umbi.", "contoh": "Butuh pagar atau perangkap."},
   {"istilah": "HCN (asam sianida)", "kategori": "Hama dan Penyakit", "arti": "Racun alami pada singkong, paling tinggi pada singkong pahit. Berkurang dengan pengolahan: dikupas, direndam, direbus, dijemur, atau difermentasi.", "contoh": "Jangan beri singkong pahit mentah ke ternak atau dimakan."},
-  {"istilah": "Silase", "kategori": "Hama dan Penyakit", "arti": "Pakan ternak awetan dari singkong yang difermentasi tertutup. Di SiKong disarankan 14-21 hari agar racunnya aman.", "contoh": "Dipakai sebagai pakan sapi atau kambing."},
+  {"istilah": "Silase", "kategori": "Hama dan Penyakit", "arti": "Pakan ternak awetan dari singkong yang difermentasi tertutup. Di UbiTrack disarankan 14-21 hari agar racunnya aman.", "contoh": "Dipakai sebagai pakan sapi atau kambing."},
   {"istilah": "Fermentasi", "kategori": "Hama dan Penyakit", "arti": "Proses pengolahan dengan bantuan mikroba yang mengubah bahan, misalnya agar racun berkurang.", "contoh": "Silase singkong difermentasi 14-21 hari."},
   {"istilah": "PPL", "kategori": "Hama dan Penyakit", "arti": "Penyuluh Pertanian Lapangan, petugas dinas pertanian yang membantu dan memberi saran kepada petani.", "contoh": "Konfirmasikan hasil diagnosa hama ke PPL."},
 
