@@ -886,4 +886,224 @@ void main() {
       );
     });
   });
+
+  group('v1.7.0: 12 Template Excel, Impor ZIP Foto, Batch Simulasi & 7 Tahap Progres', () {
+    test('menghasilkan seluruh 12 template & paket ZIP Semua_Template_UbiTrack.zip', () {
+      expect(ImportDataType.values.length, 12);
+      final allZip = ExcelTemplateService.generateAllTemplatesZip();
+      final decoded = ZipBackupService.decodeZip(allZip);
+      expect(decoded.containsKey('CARA_PAKAI_TEMPLATE.txt'), isTrue);
+      for (final t in ImportDataType.values) {
+        final spec = ExcelTemplateService.specFor(t);
+        expect(decoded.containsKey(spec.fileName), isTrue);
+      }
+    });
+
+    test('impor 1 file .zip berisi Excel Hama + banyak foto & keterangan', () {
+      final sampleImg = img.Image(width: 40, height: 40);
+      img.fill(sampleImg, color: img.ColorRgb8(40, 140, 50));
+      final jpgBytes = Uint8List.fromList(img.encodeJpg(sampleImg));
+
+      const csv =
+          'tanggal,nama_petak_atau_siklus,dugaan_hama,label_manual,bagian_tanaman,umur_hst,cuaca,umur_gejala_hari,tindakan,catatan,nama_file_foto,keterangan_foto\n'
+          '10/04/2026,Kebun Utama,Tungau Merah,tungau_merah,Daun,65,Kemarau Panas,3,Semprot air sabun,Uji dummy,daun_atas.jpg; daun_bawah.jpg,Tampak atas; Tampak bawah\n';
+
+      final zipBytes = ZipBackupService.encodeZipStored({
+        'hama_data.csv': Uint8List.fromList(utf8.encode(csv)),
+        'photos/daun_atas.jpg': jpgBytes,
+        'photos/daun_bawah.jpg': jpgBytes,
+      });
+
+      final preview = DataImportService.parseAndValidate(
+        type: ImportDataType.hama,
+        bytes: zipBytes,
+        fileName: 'paket_hama_foto.zip',
+        activeCycleId: 'c1',
+      );
+
+      expect(preview.importedFromZip, isTrue);
+      expect(preview.errorRows, isEmpty);
+      expect(preview.validRows.length, 1);
+      expect(preview.totalMatchedPhotos, 2);
+      expect(preview.validRows.first.stagedPhotos[0].caption, 'Tampak atas');
+      expect(preview.validRows.first.stagedPhotos[1].caption, 'Tampak bawah');
+    });
+
+    test('impor Bedengan diperluas (tanggal tanam & panen kg) serta Petak multi-tabel', () {
+      const bedCsv =
+          'nama,jumlah_pokok,varietas,jenis_pupuk,biaya,tanggal_tanam,detail_pupuk,panen_kg,harga_jual_per_kg,catatan\n'
+          'Bedengan A,100,Singkong Gajah,Pupuk Kompos / Kandang,150.000,01/02/2026,Kompos 2 karung,420,2000,Bagus\n';
+      final bedPrev = DataImportService.parseAndValidate(
+        type: ImportDataType.bedengan,
+        bytes: Uint8List.fromList(utf8.encode(bedCsv)),
+        fileName: 'bed.csv',
+        activeCycleId: 'c1',
+      );
+      expect(bedPrev.validRows.length, 1);
+      expect(bedPrev.validRows.first.dbRow!['harvest_kg'], 420.0);
+      expect(bedPrev.validRows.first.dbRow!['fertilizer_detail'], 'Kompos 2 karung');
+
+      const petakCsv =
+          'nama_petak,luas_ha,jenis_tanah,ph_tanah,nama_siklus,varietas,jarak_baris_cm,jarak_tanam_cm,tanggal_tanam\n'
+          'Lahan Bukit,0,5,Ultisol,5,2,MT 1 2026,Singkong Manis / Lokal,100,80,01/02/2026\n';
+      final petakPrev = DataImportService.parseAndValidate(
+        type: ImportDataType.petak,
+        bytes: Uint8List.fromList(utf8.encode(petakCsv.replaceAll('0,5', '"0,5"').replaceAll('5,2', '"5,2"'))),
+        fileName: 'petak.csv',
+        activeCycleId: 'c1',
+      );
+      expect(petakPrev.validRows.length, 1);
+      expect(petakPrev.validRows.first.extraTableRows['plots']?.length, 1);
+      expect(petakPrev.validRows.first.extraTableRows['planting_cycles']?.length, 1);
+      expect(
+        (petakPrev.validRows.first.extraTableRows['schedule_tasks']?.length ?? 0),
+        greaterThanOrEqualTo(5),
+      );
+    });
+
+    test('simulasi multi-skenario batch Kalkulator & Olahan dari CSV', () {
+      const calcCsv =
+          'nama_skenario,luas_ha,jarak_baris_cm,jarak_tanam_cm,ph_tanah,urea_kg_ha,sp36_kg_ha,kcl_kg_ha,kandang_min_ton_ha,kandang_max_ton_ha,skenario_panen\n'
+          'Lahan A,0.5,100,80,5.0,200,100,150,10,20,Konservatif\n'
+          'Lahan B,1.0,100,80,5.8,200,100,150,10,20,Normal\n';
+      final calcBatch = DataImportService.parseCalculatorScenarios(
+        bytes: Uint8List.fromList(utf8.encode(calcCsv)),
+        fileName: 'calc.csv',
+      );
+      expect(calcBatch.errors, isEmpty);
+      expect(calcBatch.rows.length, 2);
+      expect(calcBatch.rows[1].result.ureaKg, 200);
+
+      const bizCsv =
+          'nama_skenario,panen_segar_kg,harga_mentah_kg,rendemen_keripik_persen,harga_keripik_kg\n'
+          'Uji 50kg,50,1800,32,28000\n'
+          'Skala 1000kg,1000,2000,30,30000\n';
+      final bizBatch = DataImportService.parseBusinessScenarios(
+        bytes: Uint8List.fromList(utf8.encode(bizCsv)),
+        fileName: 'biz.csv',
+      );
+      expect(bizBatch.errors, isEmpty);
+      expect(bizBatch.rows.length, 2);
+      expect(bizBatch.rows[0].comparison.rawSale.grossRevenue, 90000);
+    });
+
+    test('Tracker 7 Tahap Progres Utuh (0%-100%) & Perbandingan Multi-Lahan', () {
+      final iso = DateTime(2026, 6, 1).toUtc().toIso8601String();
+      final p1 = Plot(
+        id: 'p1',
+        farmerId: 'f1',
+        name: 'Lahan Bukit',
+        areaHa: 0.5,
+        soilType: 'Ultisol',
+        updatedAt: iso,
+      );
+      final p2 = Plot(
+        id: 'p2',
+        farmerId: 'f1',
+        name: 'Lahan Sungai',
+        areaHa: 1.0,
+        soilType: 'Aluvial',
+        updatedAt: iso,
+      );
+      final c1 = PlantingCycle(
+        id: 'c1',
+        plotId: 'p1',
+        name: 'MT 1',
+        variety: 'Lokal',
+        plantingDate: DateTime(2026, 1, 1),
+        updatedAt: iso,
+      );
+      final c2 = PlantingCycle(
+        id: 'c2',
+        plotId: 'p2',
+        name: 'MT 1',
+        variety: 'Gajah',
+        plantingDate: DateTime(2026, 1, 1),
+        updatedAt: iso,
+      );
+      final tasks = [
+        ScheduleTask(
+          id: 't1',
+          cycleId: 'c1',
+          title: 'Olah lahan',
+          category: 'persiapan',
+          dueDate: DateTime(2026, 1, 1),
+          isDone: true,
+          status: 'done',
+          notificationId: 1,
+          updatedAt: iso,
+        ),
+        ScheduleTask(
+          id: 't2',
+          cycleId: 'c1',
+          title: 'Tanam stek',
+          category: 'tanam',
+          dueDate: DateTime(2026, 1, 10),
+          isDone: true,
+          status: 'done',
+          notificationId: 2,
+          updatedAt: iso,
+        ),
+      ];
+      final beds = [
+        PlantingBed(
+          id: 'b1',
+          cycleId: 'c1',
+          bedName: 'Bedengan 1',
+          plantCount: 100,
+          seedVariety: 'Lokal',
+          plantedDate: DateTime(2026, 1, 10),
+          harvestKg: 350,
+          updatedAt: iso,
+        ),
+      ];
+      final txs = [
+        FarmTransaction(
+          id: 'tx1',
+          cycleId: 'c1',
+          type: 'expense',
+          category: 'Pupuk',
+          amountIdr: 500000,
+          txDate: DateTime(2026, 2, 1),
+          updatedAt: iso,
+        ),
+        FarmTransaction(
+          id: 'tx2',
+          cycleId: 'c1',
+          type: 'income',
+          category: 'Penjualan Panen',
+          amountIdr: 2000000,
+          weightKg: 1000,
+          txDate: DateTime(2026, 10, 1),
+          updatedAt: iso,
+        ),
+      ];
+
+      final lifecycle = ProgressAnalyticsService.computeLifecycleProgress(
+        plot: p1,
+        cycle: c1,
+        cycleTasks: tasks,
+        cycleBeds: beds,
+        cycleTransactions: txs,
+        cyclePestLogs: const [],
+        seedStocks: const [],
+      );
+      expect(lifecycle.stages.length, 7);
+      expect(lifecycle.totalPercent, greaterThan(50));
+      expect(lifecycle.stages[0].percent, 100); // Olah Lahan
+      expect(lifecycle.stages[5].percent, 100); // Panen (1000 kg)
+      expect(lifecycle.stages[6].percent, 100); // Penjualan & Tutup Buku
+
+      final multi = ProgressAnalyticsService.computeMultiPlotPerformance(
+        plots: [p1, p2],
+        cycles: [c1, c2],
+        transactions: txs,
+        beds: beds,
+      );
+      expect(multi.length, 2);
+      expect(multi[0].netProfitIdr, 1500000);
+      expect(multi[0].tonPerHa, 2.0);
+      expect(multi[1].netProfitIdr, 0);
+    });
+  });
 }
