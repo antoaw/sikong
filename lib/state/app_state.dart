@@ -1132,14 +1132,56 @@ class AppState extends ChangeNotifier {
     return inserted;
   }
 
+  /// Menyimpan impor multi-tabel (mis. Petak + Siklus + Jadwal otomatis) secara atomik.
+  Future<int> commitMultiTableImport({
+    required String label,
+    required Map<String, List<Map<String, dynamic>>> tableRows,
+  }) async {
+    final inserted = await _db.importMultiTableAtomic(tableRows);
+    final idsByTable = <String, List<String>>{};
+    for (final entry in tableRows.entries) {
+      final ids = entry.value
+          .map((r) => (r['id'] as String?) ?? '')
+          .where((id) => id.isNotEmpty)
+          .toList();
+      if (ids.isNotEmpty) idsByTable[entry.key] = ids;
+    }
+    final undoMeta = {
+      'multi_table': true,
+      'ids_by_table': idsByTable,
+      'label': label,
+      'count': inserted,
+      'timestamp': DateTime.now().toIso8601String(),
+    };
+    await _db.setSetting('last_import_undo', jsonEncode(undoMeta));
+    await _recordActivity(
+      category: 'sistem',
+      action: 'tambah',
+      title: 'Impor $label: $inserted entri',
+    );
+    await refreshAll();
+    await _syncNotifications();
+    return inserted;
+  }
+
   Future<int> undoLastImport() async {
     final undo = lastImportUndo;
     if (undo == null) return 0;
-    final table = (undo['table'] as String?) ?? '';
     final label = (undo['label'] as String?) ?? 'Data';
-    final ids = List<String>.from((undo['ids'] as List?) ?? const []);
-    if (table.isEmpty || ids.isEmpty) return 0;
-    final removed = await _db.deleteRowsByIds(table, ids);
+    int removed = 0;
+    if (undo['multi_table'] == true && undo['ids_by_table'] is Map) {
+      final raw = Map<String, dynamic>.from(undo['ids_by_table'] as Map);
+      final parsed = <String, List<String>>{};
+      for (final kv in raw.entries) {
+        parsed[kv.key] = List<String>.from((kv.value as List?) ?? const []);
+      }
+      removed = await _db.deleteMultiTableRows(parsed);
+    } else {
+      final table = (undo['table'] as String?) ?? '';
+      final ids = List<String>.from((undo['ids'] as List?) ?? const []);
+      if (table.isEmpty || ids.isEmpty) return 0;
+      removed = await _db.deleteRowsByIds(table, ids);
+    }
     await _db.setSetting('last_import_undo', '');
     await _recordActivity(
       category: 'sistem',
@@ -1147,6 +1189,7 @@ class AppState extends ChangeNotifier {
       title: 'Batalkan impor terakhir ($label: $removed baris)',
     );
     await refreshAll();
+    await _syncNotifications();
     return removed;
   }
 
