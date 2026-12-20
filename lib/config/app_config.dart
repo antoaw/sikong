@@ -3,7 +3,7 @@ class AppConfig {
   AppConfig._();
 
   static const String appName = 'UbiTrack';
-  static const String appVersion = '1.6.1';
+  static const String appVersion = '1.7.0';
   static const int dbSchemaVersion = 7;
 
   /// Flag fitur model TFLite on-device.
