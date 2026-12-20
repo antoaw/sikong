@@ -1,5 +1,22 @@
 # Catatan Perubahan UbiTrack (CHANGELOG)
 
+## [1.7.0+9] — 12 Template Excel + Impor ZIP Foto, Tracker 7 Tahap Utuh (0%–100%), Multi-Lahan & Panduan Singkat
+
+- **12 Template Excel & Impor Lengkap (`Semua_Template_UbiTrack.zip`)**:
+  - Memperluas template dari 5 menjadi **12 jenis**: *Petak & Siklus (Multi-Lahan), Jadwal Kegiatan, Bedengan & Hasil Panen (kolom tanggal tanam, detail pupuk, panen kg, harga jual/kg & catatan), Pengamatan Hama & Dataset Foto, Transaksi Keuangan, Panen, Inventaris, Stok Bibit, Harga Pembeli/Tengkulak, Anggota Kelompok Tani*, serta simulasi multi-skenario **Kalkulator Bibit/Pupuk/HOK** dan **Simulasi Olahan Bisnis** (lengkap dengan ekspor tabel perbandingan ke `.xlsx`).
+  - **Impor 1 File `.zip` (Excel + Banyak Foto & Keterangan)**: Mendukung kolom `nama_file_foto` & `keterangan_foto` (pisahkan banyak foto dengan `;`) pada Hama/Dataset, Bedengan, Inventaris, Transaksi, dan Panen — foto otomatis disimpan dan langsung masuk ke Dataset & Laporan PDF.
+  - **Tombol Pintasan Excel Langsung di Tiap Layar** + tombol **"Unduh Semua 12 Template (.zip)"**.
+- **Alur Progres Budidaya Utuh 7 Tahap (0%–100%)**:
+  - Menampilkan total persentase musim tanam sekaligus persentase per tahap (*1. Olah Lahan 15%, 2. Bibit & Bedengan 15%, 3. Penanaman & Sulam 15%, 4. Pemupukan 15%, 5. Perawatan & Hama 15%, 6. Panen 15%, 7. Penjualan & Tutup Buku 10%*) di Beranda (bisa diketuk menuju layar terkait) dan ikut tercetak di Laporan PDF.
+- **Peningkatan Multi-Lahan**:
+  - Pemilih cepat lahan di atas layar *Jadwal, Bedengan, Transaksi, dan Panen*.
+  - Filter **Semua Lahan vs Lahan Aktif** serta kartu **Perbandingan Antar Lahan** (luas, biaya, panen kg, ton/ha, laba bersih) di Beranda.
+  - Kolom opsional `nama_petak_atau_siklus` di template Excel untuk impor lintas beberapa lahan sekaligus.
+- **Panduan Singkat per Fitur**:
+  - Kartu **"Cara Pakai Singkat"** yang dapat dilipat/tutup di bagian atas layar utama (*Petak, Bedengan, Kalkulator, Simulasi Olahan, Hama/Dataset, Laporan & Cetak, Template & Impor*), serta pembaruan `help_id.json` (14 FAQ) & Panduan PDF.
+
+---
+
 ## [1.6.1+8] — Rebranding ke UbiTrack & Dukungan Laptop Windows (`.exe`)
 
 - **Nama Aplikasi Baru (`UbiTrack`)**: Perubahan nama aplikasi secara menyeluruh ke **UbiTrack** pada HP Android (`UbiTrack-v1.6.1-release.apk`) maupun Laptop Windows (`UbiTrack-v1.6.1-windows.zip` / `UbiTrack.exe`) sambil mempertahankan ikon aplikasi yang sama serta kompatibilitas penuh dengan database & file cadangan lama.
