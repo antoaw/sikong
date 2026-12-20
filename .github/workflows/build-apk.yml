@@ -1,4 +1,4 @@
-name: Build SiKong Android APK
+name: Build UbiTrack (Android APK & Windows EXE)
 
 on:
   push:
@@ -33,14 +33,14 @@ jobs:
         run: |
           APP_VER=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
           echo "app_version=$APP_VER" >> "$GITHUB_OUTPUT"
-          echo "Detected SiKong version: v$APP_VER"
+          echo "Detected UbiTrack version: v$APP_VER"
 
-      - name: Generate Android scaffold & install SiKong icons
+      - name: Generate Android scaffold & install UbiTrack icons
         run: |
           python3 -c "import PIL" 2>/dev/null || python3 -m pip install --break-system-packages --quiet pillow || true
           if [ ! -d "android" ]; then
-            flutter create --platforms=android --org id.sikong --project-name sikong /tmp/sikong_scaffold
-            cp -r /tmp/sikong_scaffold/android ./android
+            flutter create --platforms=android --org id.sikong --project-name sikong /tmp/ubitrack_scaffold
+            cp -r /tmp/ubitrack_scaffold/android ./android
           fi
           python3 scripts/configure_android.py
 
@@ -57,25 +57,110 @@ jobs:
         run: flutter build apk --release
 
       - name: Prepare APK filename
-        run: cp build/app/outputs/flutter-apk/app-release.apk "SiKong-v${{ steps.version.outputs.app_version }}-release.apk"
+        run: cp build/app/outputs/flutter-apk/app-release.apk "UbiTrack-v${{ steps.version.outputs.app_version }}-release.apk"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SiKong-v${{ steps.version.outputs.app_version }}-release-apk
-          path: SiKong-v${{ steps.version.outputs.app_version }}-release.apk
+          name: UbiTrack-v${{ steps.version.outputs.app_version }}-release-apk
+          path: UbiTrack-v${{ steps.version.outputs.app_version }}-release.apk
           retention-days: 30
 
-      - name: Publish direct APK download on GitHub Releases
+      - name: Publish Android APK on GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v${{ steps.version.outputs.app_version }}"
-          APK="SiKong-${TAG}-release.apk"
+          APK="UbiTrack-${TAG}-release.apk"
+          WINZIP="UbiTrack-${TAG}-windows.zip"
+          NOTES="Rilis otomatis **UbiTrack ${TAG}** (HP Android & Laptop Windows, 100% offline).
+
+          - **HP Android**: Unduh langsung **${APK}** lalu pasang (tanpa ekstrak). Data lama tetap aman.
+          - **Laptop Windows**: Unduh **${WINZIP}**, ekstrak ke satu folder, lalu klik dua kali **UbiTrack.exe**."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --clobber
           else
             gh release create "$TAG" "$APK" \
-              --title "SiKong $TAG" \
-              --notes "Rilis otomatis SiKong $TAG. Unduh langsung file **$APK** di bawah ini ke HP Android tanpa perlu ekstrak ZIP."
+              --title "UbiTrack $TAG" \
+              --notes "$NOTES"
           fi
+
+  build-windows:
+    needs: build-apk
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Read app version from pubspec.yaml
+        id: version
+        shell: pwsh
+        run: |
+          $line = (Get-Content pubspec.yaml | Where-Object { $_ -match '^version:' } | Select-Object -First 1)
+          $ver = ($line -replace '^version:\s*', '').Split('+')[0].Trim()
+          "app_version=$ver" >> $env:GITHUB_OUTPUT
+          Write-Host "Detected UbiTrack Windows version: v$ver"
+
+      - name: Generate Windows scaffold & install UbiTrack icon
+        shell: pwsh
+        run: |
+          python -m pip install --quiet pillow
+          if (-not (Test-Path "windows")) {
+            $tmp = Join-Path $env:RUNNER_TEMP "ubitrack_win_scaffold"
+            if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
+            flutter create --platforms=windows --org id.sikong --project-name sikong $tmp
+            Copy-Item -Recurse -Force (Join-Path $tmp "windows") ".\windows"
+          }
+          python scripts/configure_windows.py
+
+      - name: Install Flutter packages
+        run: flutter pub get
+
+      - name: Build Windows Release EXE
+        run: flutter build windows --release
+
+      - name: Package portable Windows ZIP
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.version.outputs.app_version }}"
+          $bundleDir = "UbiTrack-v$ver-Windows"
+          if (Test-Path $bundleDir) { Remove-Item -Recurse -Force $bundleDir }
+          New-Item -ItemType Directory -Path $bundleDir | Out-Null
+          Copy-Item -Recurse -Force "build\windows\x64\runner\Release\*" $bundleDir
+          $readmeLines = @(
+            "UbiTrack v$ver untuk Laptop Windows (100% Offline)",
+            "==================================================",
+            "Cara membuka aplikasi:",
+            "1. Ekstrak seluruh isi file ZIP ini ke satu folder (jangan jalankan langsung dari dalam ZIP).",
+            "2. Klik dua kali file UbiTrack.exe.",
+            "3. Untuk memindahkan data antara HP Android dan Laptop Windows, gunakan menu:",
+            "   Lainnya > Cadangkan dan Pulihkan Data (.zip)."
+          )
+          $readmeLines | Set-Content -Encoding UTF8 (Join-Path $bundleDir "CARA_BUKA.txt")
+          $zipName = "UbiTrack-v$ver-windows.zip"
+          if (Test-Path $zipName) { Remove-Item -Force $zipName }
+          Compress-Archive -Path "$bundleDir\*" -DestinationPath $zipName -Force
+          Get-Item $zipName | Select-Object Name, Length
+
+      - name: Upload Windows Portable Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: UbiTrack-v${{ steps.version.outputs.app_version }}-windows-zip
+          path: UbiTrack-v${{ steps.version.outputs.app_version }}-windows.zip
+          retention-days: 30
+
+      - name: Attach Windows Portable ZIP to GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "v${{ steps.version.outputs.app_version }}"
+          $zipName = "UbiTrack-$tag-windows.zip"
+          gh release upload $tag $zipName --clobber
