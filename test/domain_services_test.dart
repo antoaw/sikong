@@ -183,7 +183,7 @@ void main() {
         'pdf',
         now: DateTime(2026, 12, 11, 15, 2),
       );
-      expect(fname, 'SiKong_Laporan_20261211_1502.pdf');
+      expect(fname, 'UbiTrack_Laporan_20261211_1502.pdf');
     });
 
     test('ekspor PDF (dengan & tanpa foto) dan Excel 7 sheet valid tanpa error', () async {
@@ -378,7 +378,7 @@ void main() {
         await origPhoto.writeAsBytes(sampleBytes);
 
         final origData = <String, dynamic>{
-          'app': 'SiKong',
+          'app': 'UbiTrack',
           'app_version': '1.5.0',
           'schema_version': AppConfig.dbSchemaVersion,
           'exported_at': '2026-12-11T10:00:00Z',
@@ -822,7 +822,7 @@ void main() {
       final parsedTpl = DataImportService.parseAndValidate(
         type: ImportDataType.inventaris,
         bytes: tplBytes,
-        fileName: 'Template_SiKong_Inventaris.xlsx',
+        fileName: 'Template_UbiTrack_Inventaris.xlsx',
         activeCycleId: 'c1',
       );
       expect(parsedTpl.skippedExampleCount, 2);
