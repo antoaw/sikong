@@ -1,4 +1,15 @@
-# Catatan Perubahan SiKong (CHANGELOG)
+# Catatan Perubahan UbiTrack (CHANGELOG)
+
+## [1.6.1+8] — Rebranding ke UbiTrack & Dukungan Laptop Windows (`.exe`)
+
+- **Nama Aplikasi Baru (`UbiTrack`)**: Perubahan nama aplikasi secara menyeluruh ke **UbiTrack** pada HP Android (`UbiTrack-v1.6.1-release.apk`) maupun Laptop Windows (`UbiTrack-v1.6.1-windows.zip` / `UbiTrack.exe`) sambil mempertahankan ikon aplikasi yang sama serta kompatibilitas penuh dengan database & file cadangan lama.
+- **Versi Laptop Windows (100% Offline)**:
+  - Integrasi `sqflite_common_ffi` + `sqlite3_flutter_libs` untuk database SQLite lokal desktop (`Documents\UbiTrack\sikong_v1.db`).
+  - Penyesuaian aman notifikasi, kamera SCAN (mode pilih foto dari folder komputer + cek kualitas otomatis), cetak/pratinjau PDF, serta simpan otomatis PDF/Excel/ZIP ke folder **Downloads** dengan pembuka File Explorer.
+  - Kompatibel tukar-menukar cadangan `.zip` lintas perangkat (HP Android ↔ Laptop Windows).
+- **Build Otomatis Multi-Platform CI**: GitHub Actions kini otomatis merilis **Android APK** (`ubuntu-latest`) sekaligus **Windows Portable ZIP (`UbiTrack.exe`)** (`windows-latest`) di halaman GitHub Releases yang sama.
+
+---
 
 ## [1.6.0+7] — Navigasi 5 Menu + SCAN, Diagram Donut, Pratinjau & Cetak PDF, Bantuan, Glosarium, Template Excel & Kamera SCAN Tahap A
 
