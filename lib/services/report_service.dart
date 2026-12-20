@@ -75,7 +75,7 @@ class ReportService {
     final dateFmt = DateFormat('dd/MM/yyyy');
     final buffer = StringBuffer();
 
-    buffer.writeln('*LAPORAN UNTUNG-RUGI SINGKONG (SiKong)*');
+    buffer.writeln('*LAPORAN UNTUNG-RUGI SINGKONG (UbiTrack)*');
     buffer.writeln('Petani: ${farmer.name}');
     if (farmer.farmerGroup.isNotEmpty) {
       buffer.writeln('Kelompok Tani: ${farmer.farmerGroup}');
@@ -118,7 +118,7 @@ class ReportService {
     }
 
     buffer.writeln('');
-    buffer.writeln('_Dikirim dari aplikasi SiKong (offline-first)_');
+    buffer.writeln('_Dikirim dari aplikasi UbiTrack (offline-first)_');
     return buffer.toString();
   }
 

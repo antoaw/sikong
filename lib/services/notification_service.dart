@@ -13,12 +13,15 @@ class NotificationService {
   bool _initialized = false;
 
   static const _channelId = 'sikong_schedule_channel';
-  static const _channelName = 'Pengingat Jadwal Kebun SiKong';
+  static const _channelName = 'Pengingat Jadwal Kebun UbiTrack';
   static const _channelDesc =
       'Notifikasi pengingat pemupukan, penyiangan, cek hama, dan panen singkong.';
 
+  bool get _isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
   Future<void> init({String timezoneName = 'Asia/Makassar'}) async {
-    if (kIsWeb) return;
+    if (!_isAndroid) return;
 
     tz_data.initializeTimeZones();
     setTimezone(timezoneName);
@@ -33,7 +36,7 @@ class NotificationService {
   }
 
   void setTimezone(String timezoneName) {
-    if (kIsWeb) return;
+    if (!_isAndroid) return;
     try {
       tz.setLocalLocation(tz.getLocation(timezoneName));
     } catch (_) {
@@ -42,7 +45,7 @@ class NotificationService {
   }
 
   Future<bool> requestPermission() async {
-    if (kIsWeb) return false;
+    if (!_isAndroid) return false;
     final androidImpl = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
     if (androidImpl == null) return false;
@@ -58,7 +61,7 @@ class NotificationService {
     required String plotLabel,
     bool globalEnabled = true,
   }) async {
-    if (kIsWeb || !_initialized) return;
+    if (!_isAndroid || !_initialized) return;
     if (!globalEnabled || task.isDone || task.isCancelled || !task.notifyEnabled) {
       await cancelTaskReminder(task.notificationId);
       return;
@@ -120,7 +123,7 @@ class NotificationService {
   }
 
   Future<void> cancelTaskReminder(int notificationId) async {
-    if (kIsWeb || !_initialized) return;
+    if (!_isAndroid || !_initialized) return;
     await _plugin.cancel(notificationId);
     await _plugin.cancel(_hMinus1NotificationId(notificationId));
   }
@@ -130,7 +133,7 @@ class NotificationService {
     required Map<String, String> cycleToPlotName,
     bool globalEnabled = true,
   }) async {
-    if (kIsWeb || !_initialized) return;
+    if (!_isAndroid || !_initialized) return;
     for (final task in tasks) {
       if (!globalEnabled || task.isDone || task.isCancelled || !task.notifyEnabled) {
         await cancelTaskReminder(task.notificationId);

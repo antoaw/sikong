@@ -77,7 +77,7 @@ class ExcelTemplateService {
           type: ImportDataType.inventaris,
           title: 'Inventaris Barang',
           subtitle: 'Alat kebun seperti cangkul, sprayer, karung, parang.',
-          fileName: 'Template_SiKong_Inventaris.xlsx',
+          fileName: 'Template_UbiTrack_Inventaris.xlsx',
           dbTable: 'inventory_items',
           headers: ['nama', 'harga_satuan', 'jumlah', 'kondisi', 'catatan'],
           exampleRows: [
@@ -99,7 +99,7 @@ class ExcelTemplateService {
           type: ImportDataType.bibit,
           title: 'Stok Bibit',
           subtitle: 'Daftar stok stek bibit singkong beserta asal dan harga.',
-          fileName: 'Template_SiKong_Bibit.xlsx',
+          fileName: 'Template_UbiTrack_Bibit.xlsx',
           dbTable: 'seed_stocks',
           headers: ['jenis', 'jumlah', 'harga', 'asal_bibit', 'kondisi'],
           exampleRows: [
@@ -120,7 +120,7 @@ class ExcelTemplateService {
           type: ImportDataType.transaksi,
           title: 'Transaksi Keuangan',
           subtitle: 'Catatan biaya kebun dan pemasukan penjualan.',
-          fileName: 'Template_SiKong_Transaksi.xlsx',
+          fileName: 'Template_UbiTrack_Transaksi.xlsx',
           dbTable: 'transactions',
           headers: ['tanggal', 'jenis', 'kategori', 'keterangan', 'jumlah_rupiah'],
           exampleRows: [
@@ -144,7 +144,7 @@ class ExcelTemplateService {
           type: ImportDataType.bedengan,
           title: 'Bedengan',
           subtitle: 'Daftar bedengan uji coba, jumlah pokok, bibit, dan pupuk.',
-          fileName: 'Template_SiKong_Bedengan.xlsx',
+          fileName: 'Template_UbiTrack_Bedengan.xlsx',
           dbTable: 'beds',
           headers: ['nama', 'jumlah_pokok', 'varietas', 'jenis_pupuk', 'biaya'],
           exampleRows: [
@@ -165,7 +165,7 @@ class ExcelTemplateService {
           type: ImportDataType.panen,
           title: 'Panen',
           subtitle: 'Catatan hasil panen (kg), harga jual, pembeli, dan jenis jual.',
-          fileName: 'Template_SiKong_Panen.xlsx',
+          fileName: 'Template_UbiTrack_Panen.xlsx',
           dbTable: 'transactions',
           headers: [
             'tanggal',
@@ -197,7 +197,7 @@ class ExcelTemplateService {
 
     // Sheet 1: Petunjuk
     final petunjukRows = <List<Object>>[
-      ['PETUNJUK PENGISIAN TEMPLATE SIKONG - ${spec.title.toUpperCase()}'],
+      ['PETUNJUK PENGISIAN TEMPLATE UBITRACK - ${spec.title.toUpperCase()}'],
       ['No', 'Aturan Pengisian'],
       ...spec.instructions.asMap().entries.map((e) => [e.key + 1, e.value]),
       ['', ''],

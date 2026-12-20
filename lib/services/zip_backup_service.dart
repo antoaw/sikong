@@ -47,7 +47,7 @@ class ZipBackupService {
   static final _dateStamp = DateFormat('yyyyMMdd');
 
   static String buildBackupFileName({DateTime? now}) {
-    return 'SiKong_Backup_${_dateStamp.format(now ?? DateTime.now())}.zip';
+    return 'UbiTrack_Backup_${_dateStamp.format(now ?? DateTime.now())}.zip';
   }
 
   /// Mengemas seluruh Map database + file foto fisik menjadi satu arsip `.zip`.
@@ -138,9 +138,11 @@ class ZipBackupService {
     }
 
     final decoded = jsonDecode(utf8.decode(dbBytes));
-    if (decoded is! Map<String, dynamic> || decoded['app'] != 'SiKong') {
+    final appTag = decoded is Map<String, dynamic> ? decoded['app'] : null;
+    if (decoded is! Map<String, dynamic> ||
+        (appTag != 'UbiTrack' && appTag != 'SiKong')) {
       throw const FormatException(
-        'File ini bukan cadangan aplikasi SiKong yang valid.',
+        'File ini bukan cadangan aplikasi UbiTrack yang valid.',
       );
     }
 
@@ -273,16 +275,22 @@ class ZipBackupService {
     final appDir = await getApplicationDocumentsDirectory();
     final candidateDirs = <Directory>[
       Directory(p.join(appDir.path, 'sikong_backups')),
-      Directory('/storage/emulated/0/Download'),
+      Directory(p.join(appDir.path, 'UbiTrack_Exports')),
+      if (Platform.isAndroid) Directory('/storage/emulated/0/Download'),
     ];
+    try {
+      final dl = await getDownloadsDirectory();
+      if (dl != null) candidateDirs.add(dl);
+    } catch (_) {}
 
     for (final dir in candidateDirs) {
       try {
         if (!dir.existsSync()) continue;
         for (final entity in dir.listSync()) {
+          final lower = p.basename(entity.path).toLowerCase();
           if (entity is File &&
-              entity.path.toLowerCase().endsWith('.zip') &&
-              p.basename(entity.path).toLowerCase().contains('sikong')) {
+              lower.endsWith('.zip') &&
+              (lower.contains('ubitrack') || lower.contains('sikong'))) {
             found[entity.path] = entity;
           }
         }

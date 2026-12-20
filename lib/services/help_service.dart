@@ -132,7 +132,7 @@ class HelpService {
     );
   }
 
-  /// Membuat dokumen PDF Panduan Penggunaan SiKong untuk dibagikan ke kelompok tani.
+  /// Membuat dokumen PDF Panduan Penggunaan UbiTrack untuk dibagikan ke kelompok tani.
   static Future<Uint8List> generateHelpGuidePdf(HelpBundle bundle) async {
     final doc = pw.Document();
     final printedAt = DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now());
@@ -153,7 +153,7 @@ class HelpService {
             children: [
               pw.Text(
                 ExportService.sanitizePdfText(
-                  'Panduan SiKong v${AppConfig.appVersion} | Dicetak: $printedAt',
+                  'Panduan UbiTrack v${AppConfig.appVersion} | Dicetak: $printedAt',
                 ),
                 style:
                     const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
@@ -178,7 +178,7 @@ class HelpService {
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
                 pw.Text(
-                  'PANDUAN PENGGUNAAN APLIKASI SIKONG',
+                  'PANDUAN PENGGUNAAN APLIKASI UBITRACK',
                   style: pw.TextStyle(
                     color: PdfColors.white,
                     fontSize: 15,

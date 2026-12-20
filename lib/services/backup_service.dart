@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -24,7 +25,7 @@ class BackupService {
     await SharePlus.instance.share(
       ShareParams(
         text: text,
-        subject: 'Laporan SiKong',
+        subject: 'Laporan UbiTrack',
       ),
     );
   }
@@ -70,6 +71,35 @@ class BackupService {
     );
   }
 
+  /// Menyimpan file ke folder Download (atau Documents/UbiTrack_Exports) pada Windows
+  /// lalu membuka File Explorer menunjuk file tersebut agar langsung mudah diakses di laptop.
+  static Future<String> _saveAndRevealOnWindows({
+    required String filename,
+    required Uint8List bytes,
+  }) async {
+    Directory? targetDir;
+    try {
+      targetDir = await getDownloadsDirectory();
+    } catch (_) {
+      targetDir = null;
+    }
+    if (targetDir == null || !await targetDir.exists()) {
+      final docs = await getApplicationDocumentsDirectory();
+      targetDir = Directory(p.join(docs.path, 'UbiTrack_Exports'));
+      if (!await targetDir.exists()) {
+        await targetDir.create(recursive: true);
+      }
+    }
+    final destPath = p.join(targetDir.path, filename);
+    await File(destPath).writeAsBytes(bytes, flush: true);
+    try {
+      await Process.run('explorer.exe', ['/select,', destPath]);
+    } catch (_) {
+      // Abaikan bila gagal membuka Explorer
+    }
+    return destPath;
+  }
+
   static Future<void> shareFileContent({
     required String filename,
     required String content,
@@ -77,6 +107,13 @@ class BackupService {
   }) async {
     if (kIsWeb) {
       await shareText(content, subject: filename);
+      return;
+    }
+    if (Platform.isWindows) {
+      await _saveAndRevealOnWindows(
+        filename: filename,
+        bytes: Uint8List.fromList(utf8.encode(content)),
+      );
       return;
     }
     final dir = await getTemporaryDirectory();
@@ -168,6 +205,10 @@ class BackupService {
         ),
       );
       return filename;
+    }
+
+    if (Platform.isWindows) {
+      return _saveAndRevealOnWindows(filename: filename, bytes: bytes);
     }
 
     final dir = await getTemporaryDirectory();

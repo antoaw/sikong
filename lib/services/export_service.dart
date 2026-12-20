@@ -174,10 +174,10 @@ class ExportService {
   static final _dateTimeFmt = DateFormat('dd/MM/yyyy HH:mm');
   static final _fileStampFmt = DateFormat('yyyyMMdd_HHmm');
 
-  /// Nama file laporan otomatis standar: SiKong_Laporan_YYYYMMDD_HHmm.pdf/.xlsx
+  /// Nama file laporan otomatis standar: UbiTrack_Laporan_YYYYMMDD_HHmm.pdf/.xlsx
   static String buildReportFileName(String extension, {DateTime? now}) {
     final ext = extension.startsWith('.') ? extension.substring(1) : extension;
-    return 'SiKong_Laporan_${_fileStampFmt.format(now ?? DateTime.now())}.$ext';
+    return 'UbiTrack_Laporan_${_fileStampFmt.format(now ?? DateTime.now())}.$ext';
   }
 
   /// Mengubah semua karakter khusus/Unicode (titik tengah, dash, bullet, dll.)
@@ -308,7 +308,7 @@ class ExportService {
         build: (context) => [
           _pdfHeader(
             'LAPORAN UNTUNG-RUGI SINGKONG',
-            'SiKong v${AppConfig.appVersion} | Dicetak: $printedAt',
+            'UbiTrack v${AppConfig.appVersion} | Dicetak: $printedAt',
           ),
           pw.SizedBox(height: 12),
           _infoGrid([
@@ -720,8 +720,8 @@ class ExportService {
 
     final bodyWidgets = <pw.Widget>[
       _pdfHeader(
-        'LAPORAN AKHIR MENYELURUH SIKONG',
-        'Rekap Kebun, Keuangan, Bedengan & Dokumentasi | SiKong v${AppConfig.appVersion} | Kertas ${options.paperSize} | $printedAt',
+        'LAPORAN AKHIR MENYELURUH UBITRACK',
+        'Rekap Kebun, Keuangan, Bedengan & Dokumentasi | UbiTrack v${AppConfig.appVersion} | Kertas ${options.paperSize} | $printedAt',
       ),
     ];
 
@@ -1295,7 +1295,7 @@ class ExportService {
         currencyColumns: const {1},
         rows: [
           ['Keterangan', 'Nilai'],
-          ['Aplikasi', 'SiKong v${AppConfig.appVersion}'],
+          ['Aplikasi', 'UbiTrack v${AppConfig.appVersion}'],
           ['Tanggal Cetak', _dateTimeFmt.format(DateTime.now())],
           ['Nama Petani', farmer.name],
           ['Kelompok Tani', farmer.farmerGroup],
@@ -2146,7 +2146,7 @@ class ExportService {
         children: [
           pw.Text(
             sanitizePdfText(
-              'SiKong v${AppConfig.appVersion} | Dicetak: $printedAt',
+              'UbiTrack v${AppConfig.appVersion} | Dicetak: $printedAt',
             ),
             style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600),
           ),
