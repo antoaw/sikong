@@ -25,8 +25,17 @@ def patch_cmake() -> None:
         text,
         count=1,
     )
+    # MSVC 14.52+ (VS 18 on windows-latest) rejects <experimental/coroutine> used by
+    # flutter_local_notifications_windows unless this macro is defined globally.
+    if "_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS" not in text:
+        text = re.sub(
+            r'(project\([^)]+\))',
+            r'\1\nadd_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)',
+            text,
+            count=1,
+        )
     CMAKE_FILE.write_text(text, encoding="utf-8")
-    print("Patched windows/CMakeLists.txt -> BINARY_NAME = UbiTrack")
+    print("Patched windows/CMakeLists.txt -> BINARY_NAME = UbiTrack + MSVC coroutine macro")
 
 
 def patch_main_cpp() -> None:
