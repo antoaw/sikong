@@ -1206,7 +1206,10 @@ class DataImportService {
               plantingDate: tglTanam!,
               updatedAt: nowIso,
             );
-            final autoTasks = ScheduleService.generateForCycle(cycleModel);
+            final autoTasks = ScheduleService.generateForCycle(
+              cycle: cycleModel,
+              areaHa: luas!,
+            );
 
             final extra = <String, List<Map<String, dynamic>>>{
               if (reusePlotId == null)
