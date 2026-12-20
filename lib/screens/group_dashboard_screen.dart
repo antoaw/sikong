@@ -3,7 +3,10 @@ import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../services/backup_service.dart';
 import '../services/calculator_service.dart';
+import '../services/excel_template_service.dart';
 import '../state/app_state.dart';
+import '../widgets/excel_quick_action_button.dart';
+import '../widgets/help_action_button.dart';
 
 class GroupDashboardScreen extends StatelessWidget {
   final AppState appState;
@@ -35,6 +38,11 @@ class GroupDashboardScreen extends StatelessWidget {
           appBar: AppBar(
             title: const Text('Dashboard Kelompok Tani'),
             actions: [
+              ExcelQuickActionButton(
+                appState: appState,
+                type: ImportDataType.kelompokTani,
+              ),
+              const HelpActionButton(screenKey: 'beranda'),
               IconButton(
                 tooltip: 'Bagikan Rekap Kelompok ke WA / PPL',
                 icon: const Icon(Icons.share),

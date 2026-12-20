@@ -7,8 +7,11 @@ import '../data/pest_rules_data.dart';
 import '../models/models.dart';
 import '../services/backup_service.dart';
 import '../services/diagnosis_service.dart';
+import '../services/excel_template_service.dart';
 import '../state/app_state.dart';
+import '../widgets/collapsible_guide_banner.dart';
 import '../widgets/donut_chart_widget.dart';
+import '../widgets/excel_quick_action_button.dart';
 import '../widgets/glossary_text.dart';
 import '../widgets/help_action_button.dart';
 import '../widgets/photo_gallery_widgets.dart';
@@ -330,8 +333,12 @@ class _PestScreenState extends State<PestScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Hama, Penyakit & Dataset Foto'),
-          actions: const [
-            HelpActionButton(screenKey: 'scan'),
+          actions: [
+            ExcelQuickActionButton(
+              appState: widget.appState,
+              type: ImportDataType.hama,
+            ),
+            const HelpActionButton(screenKey: 'scan'),
           ],
           bottom: TabBar(
             tabs: [
@@ -359,6 +366,15 @@ class _PestScreenState extends State<PestScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        const CollapsibleGuideBanner(
+          title: 'Cara Diagnosa Gejala & Impor Banyak Foto via ZIP',
+          steps: [
+            'Centang gejala yang terlihat di daun/batang/umbi untuk melihat dugaan awal & saran penanganan.',
+            'Pilih Label Manual secara jujur (tidak ada klaim AI sebelum model dipasang) dan konfirmasikan ke PPL bila ragu.',
+            'Ingin memasukkan banyak foto & keterangan sekaligus? Ketuk ikon Excel di pojok atas lalu impor 1 file .zip berisi Excel + foto!',
+          ],
+        ),
+        const SizedBox(height: 10),
         const Text(
           '1. Pilih gejala yang terlihat di kebun:',
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../services/excel_template_service.dart';
 import '../state/app_state.dart';
+import '../widgets/excel_quick_action_button.dart';
 import '../widgets/help_action_button.dart';
 import 'beds_screen.dart';
 import 'calculator_screen.dart';
@@ -26,6 +28,12 @@ class _KebunHubScreenState extends State<KebunHubScreen>
   late final TabController _tabCtrl;
 
   static const _helpKeys = ['jadwal', 'bedengan', 'petak', 'kalkulator'];
+  static const _excelTypes = [
+    ImportDataType.jadwal,
+    ImportDataType.bedengan,
+    ImportDataType.petak,
+    ImportDataType.kalkulator,
+  ];
 
   @override
   void initState() {
@@ -52,6 +60,10 @@ class _KebunHubScreenState extends State<KebunHubScreen>
       appBar: AppBar(
         title: const Text('Kebun Saya'),
         actions: [
+          ExcelQuickActionButton(
+            appState: widget.appState,
+            type: _excelTypes[_tabCtrl.index],
+          ),
           HelpActionButton(screenKey: _helpKeys[_tabCtrl.index]),
         ],
         bottom: TabBar(

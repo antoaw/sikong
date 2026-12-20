@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../services/backup_service.dart';
 import '../services/export_service.dart';
 import '../state/app_state.dart';
+import '../widgets/collapsible_guide_banner.dart';
 import '../widgets/glossary_text.dart';
 import '../widgets/help_action_button.dart';
 import 'pdf_preview_screen.dart';
@@ -279,6 +280,17 @@ class _ReportBuilderScreenState extends State<ReportBuilderScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
+          const CollapsibleGuideBanner(
+            title: 'Cara Buat, Pratinjau & Cetak Laporan',
+            steps: [
+              'Centang bagian laporan yang ingin dicetak, pilih ukuran kertas (A4/F4) dan opsi foto.',
+              'Tekan "Pratinjau & Cetak PDF" untuk melihat tampilan halaman sebelum dicetak atau dibagikan ke WhatsApp.',
+              'Atau tekan "Pratinjau & Ekspor Excel" untuk membuat buku kerja Excel 7 sheet.',
+            ],
+            tip:
+                'Laporan sekarang ikut menampilkan Diagram Donut dan Alur Progres Utuh 7 Tahap!',
+          ),
+          const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(

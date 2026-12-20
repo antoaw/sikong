@@ -6,10 +6,206 @@ import 'package:intl/intl.dart';
 import '../services/backup_service.dart';
 import '../services/data_import_service.dart';
 import '../services/excel_template_service.dart';
+import '../services/report_service.dart';
 import '../state/app_state.dart';
+import '../widgets/collapsible_guide_banner.dart';
 import '../widgets/help_action_button.dart';
 
-/// Layar Template Excel & Impor Data (Fase 14) - 100% offline.
+/// Helper publik yang dapat dipanggil dari `TemplateImportScreen` maupun tombol pintasan
+/// `ExcelQuickActionButton` di tiap layar utama.
+class ExcelImportFlowHelper {
+  ExcelImportFlowHelper._();
+
+  static Future<void> downloadTemplate(
+    BuildContext context,
+    ImportDataType type,
+  ) async {
+    try {
+      final spec = ExcelTemplateService.specFor(type);
+      final bytes = ExcelTemplateService.generateTemplateXlsx(type);
+      await BackupService.shareBinaryFile(
+        filename: spec.fileName,
+        bytes: bytes,
+        message:
+            'Template Excel UbiTrack (${spec.title}). Isi di sheet Data lalu impor kembali ke UbiTrack.',
+        mimeType:
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      if (context.mounted && !kIsWeb && Platform.isWindows) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Template ${spec.fileName} disimpan ke folder Downloads.',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal membuat template: $e')),
+      );
+    }
+  }
+
+  static Future<void> downloadAllTemplatesZip(BuildContext context) async {
+    try {
+      final bytes = ExcelTemplateService.generateAllTemplatesZip();
+      await BackupService.shareBinaryFile(
+        filename: 'Semua_Template_UbiTrack.zip',
+        bytes: bytes,
+        message:
+            'Paket lengkap 12 Template Excel UbiTrack (siap isi untuk HP & Laptop).',
+        mimeType: 'application/zip',
+      );
+      if (context.mounted && !kIsWeb && Platform.isWindows) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Semua_Template_UbiTrack.zip disimpan ke folder Downloads.',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal membuat paket ZIP template: $e')),
+      );
+    }
+  }
+
+  static Future<void> pickAndImport(
+    BuildContext context, {
+    required AppState appState,
+    required ImportDataType type,
+  }) async {
+    final spec = ExcelTemplateService.specFor(type);
+    final cycleId = appState.activeCycle?.id ?? '';
+    final needsActiveCycle = type == ImportDataType.transaksi ||
+        type == ImportDataType.bedengan ||
+        type == ImportDataType.panen ||
+        type == ImportDataType.jadwal ||
+        type == ImportDataType.hama;
+
+    if (needsActiveCycle && cycleId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Buat minimal 1 petak dan siklus tanam aktif terlebih dahulu (atau impor template Petak & Siklus dulu).',
+          ),
+        ),
+      );
+      return;
+    }
+
+    try {
+      final allowed = spec.supportsPhotoZip
+          ? const ['xlsx', 'csv', 'zip']
+          : const ['xlsx', 'csv'];
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: allowed,
+        withData: true,
+      );
+      if (picked == null || picked.files.isEmpty) return;
+
+      final file = picked.files.first;
+      Uint8List? bytes = file.bytes;
+      if (bytes == null && file.path != null && !kIsWeb) {
+        bytes = await File(file.path!).readAsBytes();
+      }
+      if (bytes == null || bytes.isEmpty) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('File tidak dapat dibaca atau kosong.')),
+        );
+        return;
+      }
+
+      if (type == ImportDataType.kalkulator) {
+        final batch = DataImportService.parseCalculatorScenarios(
+          bytes: bytes,
+          fileName: file.name,
+        );
+        if (!context.mounted) return;
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => _CalculatorBatchPreviewScreen(
+              sourceFileName: file.name,
+              rows: batch.rows,
+              errors: batch.errors,
+              skippedExamples: batch.skippedExamples,
+            ),
+          ),
+        );
+        return;
+      }
+
+      if (type == ImportDataType.simulasiOlahan) {
+        final batch = DataImportService.parseBusinessScenarios(
+          bytes: bytes,
+          fileName: file.name,
+        );
+        if (!context.mounted) return;
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => _BusinessBatchPreviewScreen(
+              sourceFileName: file.name,
+              rows: batch.rows,
+              errors: batch.errors,
+              skippedExamples: batch.skippedExamples,
+            ),
+          ),
+        );
+        return;
+      }
+
+      final preview = DataImportService.parseAndValidate(
+        type: type,
+        bytes: bytes,
+        fileName: file.name,
+        activeCycleId: cycleId,
+        farmerId: appState.farmer?.id ?? 'farmer-default',
+        existingPlots: appState.plots,
+        existingCycles: appState.cycles,
+        existingInventory: appState.inventoryItems,
+        existingSeeds: appState.seedStocks,
+        existingTransactions: appState.transactions,
+        existingBeds: appState.beds,
+        existingTasks: appState.tasks,
+        existingBuyerPrices: appState.buyerPrices,
+        existingGroupMembers: appState.groupMembers,
+        existingPestLogs: appState.pestLogs,
+      );
+
+      if (!context.mounted) return;
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => _ImportPreviewScreen(
+            appState: appState,
+            preview: preview,
+            sourceFileName: file.name,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'File tidak sesuai format template (.xlsx / .csv / .zip): $e',
+          ),
+        ),
+      );
+    }
+  }
+}
+
+/// Layar Template Excel & Impor Data lengkap (12 jenis data + paket ZIP semua template + ZIP foto).
 class TemplateImportScreen extends StatefulWidget {
   final AppState appState;
 
@@ -22,101 +218,11 @@ class TemplateImportScreen extends StatefulWidget {
 class _TemplateImportScreenState extends State<TemplateImportScreen> {
   bool _busy = false;
 
-  Future<void> _downloadTemplate(ImportDataType type) async {
+  Future<void> _runBusy(Future<void> Function() task) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final spec = ExcelTemplateService.specFor(type);
-      final bytes = ExcelTemplateService.generateTemplateXlsx(type);
-      await BackupService.shareBinaryFile(
-        filename: spec.fileName,
-        bytes: bytes,
-        message: 'Template Excel UbiTrack (${spec.title}). Isi di sheet Data lalu impor kembali ke UbiTrack.',
-        mimeType:
-            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal membuat template: $e')),
-      );
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _pickAndImport(ImportDataType type) async {
-    if (_busy) return;
-    final cycleId = widget.appState.activeCycle?.id ?? '';
-    if ((type == ImportDataType.transaksi ||
-            type == ImportDataType.bedengan ||
-            type == ImportDataType.panen) &&
-        cycleId.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Buat minimal 1 petak dan siklus tanam aktif terlebih dahulu sebelum mengimpor data ini.',
-          ),
-        ),
-      );
-      return;
-    }
-
-    setState(() => _busy = true);
-    try {
-      final picked = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: const ['xlsx', 'csv'],
-        withData: true,
-      );
-      if (picked == null || picked.files.isEmpty) {
-        return;
-      }
-
-      final file = picked.files.first;
-      Uint8List? bytes = file.bytes;
-      if (bytes == null && file.path != null && !kIsWeb) {
-        bytes = await File(file.path!).readAsBytes();
-      }
-      if (bytes == null || bytes.isEmpty) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('File tidak dapat dibaca atau kosong.')),
-        );
-        return;
-      }
-
-      final preview = DataImportService.parseAndValidate(
-        type: type,
-        bytes: bytes,
-        fileName: file.name,
-        activeCycleId: cycleId,
-        existingInventory: widget.appState.inventoryItems,
-        existingSeeds: widget.appState.seedStocks,
-        existingTransactions: widget.appState.transactions,
-        existingBeds: widget.appState.beds,
-      );
-
-      if (!mounted) return;
-      await Navigator.push<void>(
-        context,
-        MaterialPageRoute<void>(
-          builder: (_) => _ImportPreviewScreen(
-            appState: widget.appState,
-            preview: preview,
-            sourceFileName: file.name,
-          ),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'File tidak sesuai format template (.xlsx / .csv): $e',
-          ),
-        ),
-      );
+      await task();
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -133,7 +239,7 @@ class _TemplateImportScreenState extends State<TemplateImportScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Batalkan Impor Terakhir?'),
         content: Text(
-          'Hapus $count baris hasil impor terakhir ($label)? Data lama sebelum impor tetap aman.',
+          'Hapus $count data hasil impor terakhir ($label)? Data lama sebelum impor tetap aman.',
         ),
         actions: [
           TextButton(
@@ -153,7 +259,7 @@ class _TemplateImportScreenState extends State<TemplateImportScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Impor terakhir dibatalkan ($removed baris dihapus).'),
+        content: Text('Impor terakhir dibatalkan ($removed data dihapus).'),
       ),
     );
   }
@@ -170,7 +276,134 @@ class _TemplateImportScreenState extends State<TemplateImportScreen> {
         return Icons.grid_view_outlined;
       case ImportDataType.panen:
         return Icons.agriculture_outlined;
+      case ImportDataType.jadwal:
+        return Icons.event_note_outlined;
+      case ImportDataType.petak:
+        return Icons.landscape_outlined;
+      case ImportDataType.hargaPembeli:
+        return Icons.storefront_outlined;
+      case ImportDataType.kelompokTani:
+        return Icons.groups_outlined;
+      case ImportDataType.hama:
+        return Icons.bug_report_outlined;
+      case ImportDataType.kalkulator:
+        return Icons.calculate_outlined;
+      case ImportDataType.simulasiOlahan:
+        return Icons.analytics_outlined;
     }
+  }
+
+  Widget _buildTypeCard(ImportDataType type) {
+    final spec = ExcelTemplateService.specFor(type);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: spec.isSimulationBatch
+                      ? Colors.indigo.shade50
+                      : Colors.green.shade100,
+                  child: Icon(
+                    _iconFor(type),
+                    color: spec.isSimulationBatch
+                        ? Colors.indigo.shade800
+                        : Colors.green.shade900,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        spec.title,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        spec.subtitle,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          color: Colors.black54,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (spec.supportsPhotoZip) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                children: [
+                  Chip(
+                    visualDensity: VisualDensity.compact,
+                    avatar: const Icon(Icons.folder_zip_outlined, size: 15),
+                    label: const Text(
+                      'Dukung .zip (Excel + Banyak Foto & Keterangan)',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                    backgroundColor: Colors.blue.shade50,
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 46),
+                    ),
+                    onPressed: _busy
+                        ? null
+                        : () => _runBusy(
+                              () => ExcelImportFlowHelper.downloadTemplate(
+                                context,
+                                type,
+                              ),
+                            ),
+                    icon: const Icon(Icons.download_outlined, size: 18),
+                    label: const Text('Unduh Template'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 46),
+                    ),
+                    onPressed: _busy
+                        ? null
+                        : () => _runBusy(
+                              () => ExcelImportFlowHelper.pickAndImport(
+                                context,
+                                appState: widget.appState,
+                                type: type,
+                              ),
+                            ),
+                    icon: const Icon(Icons.upload_file_outlined, size: 18),
+                    label: Text(
+                      spec.isSimulationBatch ? 'Impor & Hitung' : 'Impor Data',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -181,7 +414,7 @@ class _TemplateImportScreenState extends State<TemplateImportScreen> {
         final undo = widget.appState.lastImportUndo;
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Template dan Impor Data'),
+            title: const Text('Template & Impor Excel'),
             actions: const [
               HelpActionButton(screenKey: 'impor'),
             ],
@@ -189,16 +422,36 @@ class _TemplateImportScreenState extends State<TemplateImportScreen> {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
             children: [
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.green.shade50,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.green.shade200),
-                ),
-                child: const Text(
-                  'Punya catatan di buku atau Excel? Unduh template resmi (.xlsx) berisi petunjuk, contoh, dan pilihan dropdown. Setelah diisi, impor file .xlsx atau .csv secara offline (hanya teks dan angka, tanpa foto).',
-                  style: TextStyle(fontSize: 15, height: 1.4),
+              const CollapsibleGuideBanner(
+                title: 'Cara Pakai Template & Impor Excel / ZIP (+ Foto)',
+                steps: [
+                  'Unduh template (.xlsx) satuan atau tekan "Unduh Semua 12 Template (.zip)" sekaligus.',
+                  'Isi data di sheet "Data" mulai baris ke-4. Baris bertanda "CONTOH" otomatis dilewati.',
+                  'Untuk impor beserta banyak foto (Hama, Bedengan, Inventaris, Transaksi, Panen): isi nama file foto (pisahkan ;) lalu kemas Excel + foto jadi 1 file .zip.',
+                ],
+                tip:
+                    'Anda bisa memasukkan data dummy lewat Excel untuk menguji tampilan Laporan PDF & Excel sebelum memakai data asli, lalu hapus lewat Pengaturan > Hapus Data Uji.',
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.green.shade800,
+                  ),
+                  onPressed: _busy
+                      ? null
+                      : () => _runBusy(
+                            () => ExcelImportFlowHelper.downloadAllTemplatesZip(
+                              context,
+                            ),
+                          ),
+                  icon: const Icon(Icons.folder_zip_outlined),
+                  label: const Text(
+                    'Unduh Semua 12 Template (.zip)',
+                    style: TextStyle(fontSize: 15.5),
+                  ),
                 ),
               ),
               if (undo != null) ...[
@@ -216,7 +469,7 @@ class _TemplateImportScreenState extends State<TemplateImportScreen> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                'Impor terakhir: ${undo['label']} (${undo['count']} baris)',
+                                'Impor terakhir: ${undo['label']} (${undo['count']} data)',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 15,
@@ -228,7 +481,7 @@ class _TemplateImportScreenState extends State<TemplateImportScreen> {
                         const SizedBox(height: 8),
                         SizedBox(
                           width: double.infinity,
-                          height: 48,
+                          height: 46,
                           child: OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
                               foregroundColor: Colors.red.shade800,
@@ -247,87 +500,48 @@ class _TemplateImportScreenState extends State<TemplateImportScreen> {
                   ),
                 ),
               ],
-              const SizedBox(height: 14),
-              ...ImportDataType.values.map((type) {
-                final spec = ExcelTemplateService.specFor(type);
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            CircleAvatar(
-                              backgroundColor: Colors.green.shade100,
-                              child: Icon(
-                                _iconFor(type),
-                                color: Colors.green.shade900,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    spec.title,
-                                    style: const TextStyle(
-                                      fontSize: 16.5,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    spec.subtitle,
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      color: Colors.black54,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(0, 48),
-                                ),
-                                onPressed:
-                                    _busy ? null : () => _downloadTemplate(type),
-                                icon: const Icon(Icons.download_outlined),
-                                label: const Text('Unduh Template'),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: FilledButton.icon(
-                                style: FilledButton.styleFrom(
-                                  minimumSize: const Size(0, 48),
-                                ),
-                                onPressed:
-                                    _busy ? null : () => _pickAndImport(type),
-                                icon: const Icon(Icons.upload_file_outlined),
-                                label: const Text('Impor Data'),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }),
+              const SizedBox(height: 16),
+              const _GroupTitle('1. Kebun, Multi-Lahan & Hama'),
+              _buildTypeCard(ImportDataType.petak),
+              _buildTypeCard(ImportDataType.jadwal),
+              _buildTypeCard(ImportDataType.bedengan),
+              _buildTypeCard(ImportDataType.hama),
+              const SizedBox(height: 10),
+              const _GroupTitle('2. Keuangan, Panen, Aset & Kelompok Tani'),
+              _buildTypeCard(ImportDataType.transaksi),
+              _buildTypeCard(ImportDataType.panen),
+              _buildTypeCard(ImportDataType.inventaris),
+              _buildTypeCard(ImportDataType.bibit),
+              _buildTypeCard(ImportDataType.hargaPembeli),
+              _buildTypeCard(ImportDataType.kelompokTani),
+              const SizedBox(height: 10),
+              const _GroupTitle('3. Simulasi Multi-Skenario (Tanpa Ketik Ulang)'),
+              _buildTypeCard(ImportDataType.kalkulator),
+              _buildTypeCard(ImportDataType.simulasiOlahan),
             ],
           ),
         );
       },
+    );
+  }
+}
+
+class _GroupTitle extends StatelessWidget {
+  final String text;
+  const _GroupTitle(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8, left: 2),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.bold,
+          color: Colors.green.shade900,
+        ),
+      ),
     );
   }
 }
@@ -386,17 +600,39 @@ class _ImportPreviewScreenState extends State<_ImportPreviewScreen> {
     setState(() => _saving = true);
     try {
       final spec = ExcelTemplateService.specFor(widget.preview.type);
-      final dbRows = toSave.map((r) => r.dbRow!).toList();
-      final count = await widget.appState.commitAtomicImport(
-        table: spec.dbTable,
-        label: spec.title,
-        rows: dbRows,
-      );
+      int count;
+
+      if (widget.preview.type == ImportDataType.petak) {
+        final combined = <String, List<Map<String, dynamic>>>{};
+        for (final r in toSave) {
+          for (final kv in r.extraTableRows.entries) {
+            combined.putIfAbsent(kv.key, () => []).addAll(kv.value);
+          }
+        }
+        count = await widget.appState.commitMultiTableImport(
+          label: spec.title,
+          tableRows: combined,
+        );
+      } else {
+        final dbRows = await DataImportService.materializeStagedPhotos(
+          type: widget.preview.type,
+          rows: toSave,
+        );
+        count = await widget.appState.commitAtomicImport(
+          table: spec.dbTable,
+          label: spec.title,
+          rows: dbRows,
+        );
+      }
+
       if (!mounted) return;
+      final photoTotal =
+          toSave.fold<int>(0, (s, r) => s + r.stagedPhotos.length);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Berhasil mengimpor $count baris ${spec.title}. Ringkasan sudah diperbarui.',
+            'Berhasil mengimpor $count data ${spec.title}'
+            '${photoTotal > 0 ? ' beserta $photoTotal foto' : ''}.',
           ),
         ),
       );
@@ -426,7 +662,8 @@ class _ImportPreviewScreenState extends State<_ImportPreviewScreen> {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
           Text(
-            'File: ${widget.sourceFileName}',
+            'File: ${widget.sourceFileName}'
+            '${widget.preview.importedFromZip ? ' (ZIP -> ${widget.preview.innerSpreadsheetName ?? ''})' : ''}',
             style: const TextStyle(fontSize: 14, color: Colors.black54),
           ),
           const SizedBox(height: 10),
@@ -457,6 +694,21 @@ class _ImportPreviewScreenState extends State<_ImportPreviewScreen> {
               ),
             ],
           ),
+          if (widget.preview.totalMatchedPhotos > 0 ||
+              widget.preview.totalMissingPhotos > 0) ...[
+            const SizedBox(height: 8),
+            Card(
+              color: Colors.blue.shade50,
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Text(
+                  'Lampiran Foto: ${widget.preview.totalMatchedPhotos} foto ditemukan & siap disimpan'
+                  '${widget.preview.totalMissingPhotos > 0 ? ' (${widget.preview.totalMissingPhotos} nama foto tidak ditemukan di ZIP/folder).' : '.'}',
+                  style: const TextStyle(fontSize: 13.5),
+                ),
+              ),
+            ),
+          ],
           if (widget.preview.skippedExampleCount > 0 ||
               widget.preview.skippedEmptyCount > 0) ...[
             const SizedBox(height: 8),
@@ -491,7 +743,8 @@ class _ImportPreviewScreenState extends State<_ImportPreviewScreen> {
             children: [
               FilledButton.icon(
                 style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-                onPressed: (toImportCount == 0 || _saving) ? null : _commitImport,
+                onPressed:
+                    (toImportCount == 0 || _saving) ? null : _commitImport,
                 icon: _saving
                     ? const SizedBox(
                         width: 18,
@@ -564,11 +817,10 @@ class _ImportPreviewScreenState extends State<_ImportPreviewScreen> {
                 columns: [
                   const DataColumn(label: Text('Baris')),
                   const DataColumn(label: Text('Status')),
-                  ...widget.preview.headers.map(
-                    (h) => DataColumn(label: Text(h)),
-                  ),
+                  const DataColumn(label: Text('Foto')),
+                  const DataColumn(label: Text('Ringkasan')),
                 ],
-                rows: widget.preview.validRows.take(50).map((r) {
+                rows: widget.preview.validRows.take(80).map((r) {
                   final skippedDup = _skipDuplicates && r.isDuplicate;
                   return DataRow(
                     cells: [
@@ -586,15 +838,328 @@ class _ImportPreviewScreenState extends State<_ImportPreviewScreen> {
                           ),
                         ),
                       ),
-                      ...List.generate(
-                        widget.preview.headers.length,
-                        (c) => DataCell(
-                          Text(c < r.rawValues.length ? r.rawValues[c] : ''),
-                        ),
-                      ),
+                      DataCell(Text('${r.stagedPhotos.length}')),
+                      DataCell(Text(r.summaryText)),
                     ],
                   );
                 }).toList(),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Layar hasil simulasi batch Kalkulator Bibit, Pupuk & HOK (Multi-Skenario dari Excel).
+class _CalculatorBatchPreviewScreen extends StatelessWidget {
+  final String sourceFileName;
+  final List<CalculatorBatchRow> rows;
+  final List<String> errors;
+  final int skippedExamples;
+
+  const _CalculatorBatchPreviewScreen({
+    required this.sourceFileName,
+    required this.rows,
+    required this.errors,
+    required this.skippedExamples,
+  });
+
+  Future<void> _exportResults(BuildContext context) async {
+    final headers = [
+      'Skenario',
+      'Luas (ha)',
+      'Jarak (cm)',
+      'Stek + Sulam 10%',
+      'Urea (kg)',
+      'SP-36 (kg)',
+      'KCl (kg)',
+      'Dolomit (kg)',
+      'Total HOK',
+      'Estimasi Panen (ton)',
+    ];
+    final dataRows = rows
+        .map(
+          (r) => <Object>[
+            r.scenarioName,
+            r.areaHa,
+            '${r.spacingRowCm}x${r.spacingColCm}',
+            r.result.totalMaxCuttings,
+            r.result.ureaKg.round(),
+            r.result.sp36Kg.round(),
+            r.result.kclKg.round(),
+            '${r.result.dolomiteMinKg.round()}-${r.result.dolomiteMaxKg.round()}',
+            r.result.laborHok.totalHok.round(),
+            '${r.result.estimatedHarvestMinTon.toStringAsFixed(1)}-${r.result.estimatedHarvestMaxTon.toStringAsFixed(1)}',
+          ],
+        )
+        .toList();
+    final bytes = ExcelTemplateService.generateBatchResultXlsx(
+      sheetName: 'Hasil_Kalkulator',
+      headers: headers,
+      dataRows: dataRows,
+    );
+    final stamp = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
+    await BackupService.shareBinaryFile(
+      filename: 'Hasil_Kalkulator_UbiTrack_$stamp.xlsx',
+      bytes: bytes,
+      message: 'Hasil perbandingan ${rows.length} skenario Kalkulator UbiTrack.',
+      mimeType:
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Hasil Simulasi Kalkulator (Batch)'),
+        actions: [
+          if (rows.isNotEmpty)
+            IconButton(
+              tooltip: 'Ekspor Hasil ke Excel',
+              icon: const Icon(Icons.download_outlined),
+              onPressed: () => _exportResults(context),
+            ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        children: [
+          Text(
+            'File: $sourceFileName • ${rows.length} skenario dihitung'
+            '${skippedExamples > 0 ? ' ($skippedExamples baris CONTOH dilewati)' : ''}',
+            style: const TextStyle(fontSize: 14, color: Colors.black54),
+          ),
+          if (errors.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Card(
+              color: Colors.red.shade50,
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: errors
+                      .map((e) => Text('- $e',
+                          style: TextStyle(color: Colors.red.shade900)))
+                      .toList(),
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          if (rows.isNotEmpty) ...[
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: FilledButton.icon(
+                onPressed: () => _exportResults(context),
+                icon: const Icon(Icons.table_view_outlined),
+                label: const Text('Ekspor Tabel Perbandingan ke Excel (.xlsx)'),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                columns: const [
+                  DataColumn(label: Text('Skenario')),
+                  DataColumn(label: Text('Luas')),
+                  DataColumn(label: Text('Bibit (+10%)')),
+                  DataColumn(label: Text('Urea/SP36/KCl (kg)')),
+                  DataColumn(label: Text('Dolomit (kg)')),
+                  DataColumn(label: Text('Total HOK')),
+                  DataColumn(label: Text('Est. Panen (ton)')),
+                ],
+                rows: rows
+                    .map(
+                      (r) => DataRow(
+                        cells: [
+                          DataCell(Text(
+                            r.scenarioName,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          )),
+                          DataCell(Text('${r.areaHa} ha')),
+                          DataCell(Text('${r.result.totalMaxCuttings} stek')),
+                          DataCell(Text(
+                            '${r.result.ureaKg.round()} / ${r.result.sp36Kg.round()} / ${r.result.kclKg.round()}',
+                          )),
+                          DataCell(Text(
+                            '${r.result.dolomiteMinKg.round()}-${r.result.dolomiteMaxKg.round()}',
+                          )),
+                          DataCell(Text('${r.result.laborHok.totalHok.round()} HOK')),
+                          DataCell(Text(
+                            '${r.result.estimatedHarvestMinTon.toStringAsFixed(1)}-${r.result.estimatedHarvestMaxTon.toStringAsFixed(1)} t',
+                          )),
+                        ],
+                      ),
+                    )
+                    .toList(),
+              ),
+            ),
+          ] else
+            const Card(
+              child: Padding(
+                padding: EdgeInsets.all(20),
+                child: Text(
+                  'Belum ada baris skenario valid. Isi mulai baris ke-4 di bawah baris CONTOH.',
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Layar hasil simulasi batch Olahan Bisnis (Multi-Skenario dari Excel).
+class _BusinessBatchPreviewScreen extends StatelessWidget {
+  final String sourceFileName;
+  final List<BusinessBatchRow> rows;
+  final List<String> errors;
+  final int skippedExamples;
+
+  const _BusinessBatchPreviewScreen({
+    required this.sourceFileName,
+    required this.rows,
+    required this.errors,
+    required this.skippedExamples,
+  });
+
+  Future<void> _exportResults(BuildContext context) async {
+    final headers = [
+      'Skenario',
+      'Panen (kg)',
+      'Laba Mentah (Rp)',
+      'Laba Keripik Bersih (Rp)',
+      'Laba Keripik/Jam (Rp)',
+      'Laba Pakan/Silase (Rp)',
+      'Laba Tertinggi',
+    ];
+    final dataRows = rows
+        .map(
+          (r) => <Object>[
+            r.scenarioName,
+            r.freshHarvestKg,
+            r.comparison.rawSale.netProfit.round(),
+            r.comparison.chipsSale.netProfit.round(),
+            r.comparison.chipsSale.profitPerWorkHour.round(),
+            r.comparison.feedSilage.netProfit.round(),
+            r.comparison.bestScenario.name,
+          ],
+        )
+        .toList();
+    final bytes = ExcelTemplateService.generateBatchResultXlsx(
+      sheetName: 'Hasil_Simulasi_Olahan',
+      headers: headers,
+      dataRows: dataRows,
+    );
+    final stamp = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
+    await BackupService.shareBinaryFile(
+      filename: 'Hasil_Simulasi_Olahan_UbiTrack_$stamp.xlsx',
+      bytes: bytes,
+      message: 'Hasil perbandingan ${rows.length} skenario Simulasi Olahan UbiTrack.',
+      mimeType:
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Hasil Simulasi Olahan (Batch)'),
+        actions: [
+          if (rows.isNotEmpty)
+            IconButton(
+              tooltip: 'Ekspor Hasil ke Excel',
+              icon: const Icon(Icons.download_outlined),
+              onPressed: () => _exportResults(context),
+            ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        children: [
+          Text(
+            'File: $sourceFileName • ${rows.length} skenario dihitung'
+            '${skippedExamples > 0 ? ' ($skippedExamples baris CONTOH dilewati)' : ''}',
+            style: const TextStyle(fontSize: 14, color: Colors.black54),
+          ),
+          if (errors.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Card(
+              color: Colors.red.shade50,
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: errors
+                      .map((e) => Text('- $e',
+                          style: TextStyle(color: Colors.red.shade900)))
+                      .toList(),
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          if (rows.isNotEmpty) ...[
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: FilledButton.icon(
+                onPressed: () => _exportResults(context),
+                icon: const Icon(Icons.table_view_outlined),
+                label: const Text('Ekspor Tabel Perbandingan ke Excel (.xlsx)'),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                columns: const [
+                  DataColumn(label: Text('Skenario')),
+                  DataColumn(label: Text('Panen')),
+                  DataColumn(label: Text('Jual Mentah')),
+                  DataColumn(label: Text('Keripik (stlh tenaga)')),
+                  DataColumn(label: Text('Pakan/Silase')),
+                  DataColumn(label: Text('Laba Tertinggi')),
+                ],
+                rows: rows
+                    .map(
+                      (r) => DataRow(
+                        cells: [
+                          DataCell(Text(
+                            r.scenarioName,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          )),
+                          DataCell(Text('${r.freshHarvestKg.toStringAsFixed(0)} kg')),
+                          DataCell(Text(ReportService.formatRupiah(
+                              r.comparison.rawSale.netProfit))),
+                          DataCell(Text(ReportService.formatRupiah(
+                              r.comparison.chipsSale.netProfit))),
+                          DataCell(Text(ReportService.formatRupiah(
+                              r.comparison.feedSilage.netProfit))),
+                          DataCell(Text(
+                            r.comparison.bestScenario.name,
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.green.shade800,
+                            ),
+                          )),
+                        ],
+                      ),
+                    )
+                    .toList(),
+              ),
+            ),
+          ] else
+            const Card(
+              child: Padding(
+                padding: EdgeInsets.all(20),
+                child: Text(
+                  'Belum ada baris skenario valid. Isi mulai baris ke-4 di bawah baris CONTOH.',
+                ),
               ),
             ),
         ],

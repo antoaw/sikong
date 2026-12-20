@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../services/calculator_service.dart';
+import '../services/excel_template_service.dart';
 import '../state/app_state.dart';
+import '../widgets/collapsible_guide_banner.dart';
+import '../widgets/excel_quick_action_button.dart';
 import '../widgets/glossary_text.dart';
 import '../widgets/help_action_button.dart';
 
@@ -120,6 +123,10 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
           : AppBar(
               title: const Text('Kalkulator Bibit, Pupuk & HOK'),
               actions: [
+                ExcelQuickActionButton(
+                  appState: widget.appState,
+                  type: ImportDataType.kalkulator,
+                ),
                 const HelpActionButton(screenKey: 'kalkulator'),
                 TextButton.icon(
                   onPressed: _loadFromActivePlot,
@@ -131,6 +138,15 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          const CollapsibleGuideBanner(
+            title: 'Cara Pakai Kalkulator & Simulasi Banyak Skenario',
+            steps: [
+              'Tekan "Isi Otomatis dari Petak Aktif" atau ketik luas lahan, jarak tanam, dan pH tanah.',
+              'Pilih skenario panen (Konservatif, Normal, Optimis) dan sesuaikan dosis pupuk serta HOK bila perlu.',
+              'Ingin simulasi banyak skenario sekaligus tanpa mengetik ulang? Ketuk ikon Excel di pojok atas untuk unduh template & impor!',
+            ],
+          ),
+          const SizedBox(height: 10),
           if (widget.embedded)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),

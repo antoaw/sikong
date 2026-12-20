@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../services/excel_template_service.dart';
 import '../state/app_state.dart';
+import '../widgets/excel_quick_action_button.dart';
 import '../widgets/help_action_button.dart';
 import 'business_screen.dart';
 import 'finance_screen.dart';
@@ -33,6 +35,13 @@ class _UangHubScreenState extends State<UangHubScreen>
     'inventaris',
     'bibit',
     'simulasi',
+  ];
+  static const _excelTypes = [
+    ImportDataType.transaksi,
+    ImportDataType.panen,
+    ImportDataType.inventaris,
+    ImportDataType.bibit,
+    ImportDataType.simulasiOlahan,
   ];
 
   @override
@@ -68,6 +77,10 @@ class _UangHubScreenState extends State<UangHubScreen>
       appBar: AppBar(
         title: const Text('Uang & Aset Kebun'),
         actions: [
+          ExcelQuickActionButton(
+            appState: widget.appState,
+            type: _excelTypes[_tabCtrl.index],
+          ),
           HelpActionButton(screenKey: _helpKeys[_tabCtrl.index]),
         ],
         bottom: TabBar(

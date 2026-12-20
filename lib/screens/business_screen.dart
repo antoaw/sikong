@@ -3,11 +3,15 @@ import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../services/backup_service.dart';
 import '../services/business_calculator_service.dart';
+import '../services/excel_template_service.dart';
 import '../services/report_service.dart';
 import '../state/app_state.dart';
 import '../utils/rupiah_input_formatter.dart';
+import '../widgets/collapsible_guide_banner.dart';
+import '../widgets/excel_quick_action_button.dart';
 import '../widgets/glossary_text.dart';
 import '../widgets/help_action_button.dart';
+import 'template_import_screen.dart';
 
 class BusinessScreen extends StatefulWidget {
   final AppState appState;
@@ -79,8 +83,12 @@ class _BusinessScreenState extends State<BusinessScreen> {
                 ? null
                 : AppBar(
                     title: const Text('Bisnis Olahan & Harga Pasar'),
-                    actions: const [
-                      HelpActionButton(screenKey: 'simulasi'),
+                    actions: [
+                      ExcelQuickActionButton(
+                        appState: widget.appState,
+                        type: ImportDataType.simulasiOlahan,
+                      ),
+                      const HelpActionButton(screenKey: 'simulasi'),
                     ],
                     bottom: const TabBar(
                       tabs: [
@@ -107,6 +115,17 @@ class _BusinessScreenState extends State<BusinessScreen> {
                       ],
                     ),
                   ),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(14, 8, 14, 0),
+                  child: CollapsibleGuideBanner(
+                    title: 'Cara Simulasi Olahan & Impor Harga Pembeli (Excel)',
+                    steps: [
+                      'Masukkan berat panen segar, harga jual mentah, rendemen keripik, dan biaya proses untuk membandingkan Jual Mentah vs Keripik vs Pakan/Silase.',
+                      'Ingin membandingkan banyak skenario sekaligus? Gunakan ikon Excel di atas (Simulasi Olahan Multi-Skenario).',
+                      'Di tab "Harga Pembeli", Anda juga bisa mengimpor daftar harga banyak tengkulak sekaligus dari template Excel.',
+                    ],
+                  ),
+                ),
                 const Padding(
                   padding: EdgeInsets.fromLTRB(14, 8, 14, 0),
                   child: GlossaryText(
@@ -503,21 +522,53 @@ class _BusinessScreenState extends State<BusinessScreen> {
         icon: const Icon(Icons.add),
         label: const Text('Catat Harga'),
       ),
-      body: prices.isEmpty
-          ? const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'Belum ada catatan harga pembeli/tengkulak.\nTekan "Catat Harga" untuk membandingkan harga terbaik di sekitar kebun.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.grey),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => ExcelImportFlowHelper.downloadTemplate(
+                      context,
+                      ImportDataType.hargaPembeli,
+                    ),
+                    icon: const Icon(Icons.download_outlined, size: 17),
+                    label: const Text('Template Harga'),
+                  ),
                 ),
-              ),
-            )
-          : ListView.builder(
-              padding: const EdgeInsets.fromLTRB(14, 14, 14, 90),
-              itemCount: prices.length,
-              itemBuilder: (context, index) {
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => ExcelImportFlowHelper.pickAndImport(
+                      context,
+                      appState: widget.appState,
+                      type: ImportDataType.hargaPembeli,
+                    ),
+                    icon: const Icon(Icons.upload_file_outlined, size: 17),
+                    label: const Text('Impor Excel'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: prices.isEmpty
+                ? const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        'Belum ada catatan harga pembeli/tengkulak.\nTekan "Catat Harga" atau impor dari Excel untuk membandingkan harga terbaik.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.grey),
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 90),
+                    itemCount: prices.length,
+                    itemBuilder: (context, index) {
                 final item = prices[index];
                 final isTop = index == 0;
                 return Card(
@@ -583,6 +634,9 @@ class _BusinessScreenState extends State<BusinessScreen> {
                 );
               },
             ),
+          ),
+        ],
+      ),
     );
   }
 

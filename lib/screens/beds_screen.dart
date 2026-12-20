@@ -4,9 +4,13 @@ import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../services/backup_service.dart';
 import '../services/bed_analysis_service.dart';
+import '../services/excel_template_service.dart';
 import '../services/report_service.dart';
 import '../state/app_state.dart';
 import '../utils/rupiah_input_formatter.dart';
+import '../widgets/active_plot_banner.dart';
+import '../widgets/collapsible_guide_banner.dart';
+import '../widgets/excel_quick_action_button.dart';
 import '../widgets/glossary_text.dart';
 import '../widgets/help_action_button.dart';
 import '../widgets/photo_gallery_widgets.dart';
@@ -57,8 +61,12 @@ class _BedsScreenState extends State<BedsScreen> {
                 ? null
                 : AppBar(
                     title: const Text('Bedengan & Uji Perlakuan'),
-                    actions: const [
-                      HelpActionButton(screenKey: 'bedengan'),
+                    actions: [
+                      ExcelQuickActionButton(
+                        appState: widget.appState,
+                        type: ImportDataType.bedengan,
+                      ),
+                      const HelpActionButton(screenKey: 'bedengan'),
                     ],
                     bottom: TabBar(
                       tabs: [
@@ -94,6 +102,7 @@ class _BedsScreenState extends State<BedsScreen> {
                   )
                 : Column(
                     children: [
+                      ActivePlotSwitcherBar(appState: widget.appState),
                       if (widget.embedded)
                         Material(
                           color: Colors.green.shade50,
@@ -104,6 +113,17 @@ class _BedsScreenState extends State<BedsScreen> {
                             ],
                           ),
                         ),
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(14, 8, 14, 0),
+                        child: CollapsibleGuideBanner(
+                          title: 'Cara Pakai Bedengan, Uji Pupuk & Impor Excel',
+                          steps: [
+                            'Tambahkan beberapa bedengan (misal Bedengan 1 pupuk kompos, Bedengan 2 tanpa pupuk) untuk membandingkan hasil akhirnya.',
+                            'Anda bisa unggah banyak foto perkembangan per bedengan atau impor sekaligus lewat file Excel / ZIP (+ foto) dari ikon Excel di atas.',
+                            'Setelah minimal 2 bedengan punya data panen, buka tab "Perbandingan Hasil" untuk melihat bedengan terbaik & alasannya.',
+                          ],
+                        ),
+                      ),
                       const Padding(
                         padding: EdgeInsets.fromLTRB(14, 8, 14, 0),
                         child: GlossaryText(

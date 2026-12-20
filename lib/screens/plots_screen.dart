@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../services/calculator_service.dart';
+import '../services/excel_template_service.dart';
 import '../state/app_state.dart';
+import '../widgets/collapsible_guide_banner.dart';
+import '../widgets/excel_quick_action_button.dart';
 import '../widgets/help_action_button.dart';
 
 class PlotsScreen extends StatelessWidget {
@@ -25,8 +28,12 @@ class PlotsScreen extends StatelessWidget {
               ? null
               : AppBar(
                   title: const Text('Kelola Petak & Siklus Tanam'),
-                  actions: const [
-                    HelpActionButton(screenKey: 'petak'),
+                  actions: [
+                    ExcelQuickActionButton(
+                      appState: appState,
+                      type: ImportDataType.petak,
+                    ),
+                    const HelpActionButton(screenKey: 'petak'),
                   ],
                 ),
           floatingActionButton: FloatingActionButton.extended(
@@ -35,16 +42,30 @@ class PlotsScreen extends StatelessWidget {
             icon: const Icon(Icons.add),
             label: const Text('Tambah Petak'),
           ),
-          body: appState.plots.isEmpty
-              ? const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text(
-                      'Belum ada petak kebun.\nTekan "Tambah Petak" untuk memulai.',
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                )
+          body: Column(
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: CollapsibleGuideBanner(
+                  title: 'Cara Kelola Multi-Lahan (Petak) & Siklus Tanam',
+                  steps: [
+                    'Buat satu Petak untuk tiap lokasi/bidang lahan singkong Anda (mis. Lahan Bukit 0,5 ha, Lahan Sungai 1 ha).',
+                    'Di tiap Petak Anda bisa menambah lebih dari 1 Siklus / Musim Tanam — jadwal, bedengan, dan keuangan terpisah rapi.',
+                    'Punya banyak lahan sekaligus? Tekan ikon Excel di pojok atas untuk unduh template & impor sekaligus!',
+                  ],
+                ),
+              ),
+              Expanded(
+                child: appState.plots.isEmpty
+                    ? const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text(
+                            'Belum ada petak kebun.\nTekan "Tambah Petak" untuk memulai.',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      )
               : ListView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
                   itemCount: appState.plots.length,
@@ -54,6 +75,9 @@ class PlotsScreen extends StatelessWidget {
                     return _buildPlotCard(context, plot, plotCycles);
                   },
                 ),
+              ),
+            ],
+          ),
         );
       },
     );

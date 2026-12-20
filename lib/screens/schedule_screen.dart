@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/models.dart';
+import '../services/excel_template_service.dart';
 import '../services/notification_service.dart';
 import '../services/progress_analytics_service.dart';
 import '../state/app_state.dart';
+import '../widgets/active_plot_banner.dart';
 import '../widgets/donut_chart_widget.dart';
+import '../widgets/excel_quick_action_button.dart';
 import '../widgets/glossary_text.dart';
 import '../widgets/help_action_button.dart';
 
@@ -83,6 +86,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           : AppBar(
               title: const Text('Jadwal & Pengingat'),
               actions: [
+                ExcelQuickActionButton(
+                  appState: appState,
+                  type: ImportDataType.jadwal,
+                ),
                 const HelpActionButton(screenKey: 'jadwal'),
                 IconButton(
                   tooltip: appState.notificationsEnabled
@@ -134,6 +141,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             )
           : Column(
               children: [
+                ActivePlotSwitcherBar(appState: appState),
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),

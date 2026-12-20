@@ -3,12 +3,15 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../services/backup_service.dart';
+import '../services/excel_template_service.dart';
 import '../services/export_service.dart';
 import '../services/progress_analytics_service.dart';
 import '../services/report_service.dart';
 import '../state/app_state.dart';
 import '../utils/rupiah_input_formatter.dart';
+import '../widgets/active_plot_banner.dart';
 import '../widgets/donut_chart_widget.dart';
+import '../widgets/excel_quick_action_button.dart';
 import '../widgets/glossary_text.dart';
 import '../widgets/help_action_button.dart';
 import '../widgets/photo_gallery_widgets.dart';
@@ -66,6 +69,10 @@ class _FinanceScreenState extends State<FinanceScreen> {
           : AppBar(
               title: const Text('Keuangan & Grafik'),
               actions: [
+                ExcelQuickActionButton(
+                  appState: appState,
+                  type: ImportDataType.transaksi,
+                ),
                 const HelpActionButton(screenKey: 'transaksi'),
                 if (cycle != null)
                   IconButton(
@@ -96,8 +103,12 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 ),
               ),
             )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+          : Column(
+              children: [
+                ActivePlotSwitcherBar(appState: appState),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
               children: [
                 _buildSummaryCard(
                   context,
@@ -199,8 +210,11 @@ class _FinanceScreenState extends State<FinanceScreen> {
                         (t) => _txFilter == 'semua' || t.type == _txFilter,
                       )
                       .map((tx) => _buildTxTile(context, cycle, tx)),
-              ],
-            ),
+                  ],
+                ),
+              ),
+            ],
+          ),
     );
   }
 

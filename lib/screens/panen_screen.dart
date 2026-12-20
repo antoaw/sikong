@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../services/backup_service.dart';
+import '../services/excel_template_service.dart';
 import '../services/report_service.dart';
 import '../state/app_state.dart';
 import '../utils/rupiah_input_formatter.dart';
+import '../widgets/active_plot_banner.dart';
+import '../widgets/excel_quick_action_button.dart';
 import '../widgets/help_action_button.dart';
 import '../widgets/photo_gallery_widgets.dart';
 
@@ -48,8 +51,12 @@ class PanenScreen extends StatelessWidget {
           ? null
           : AppBar(
               title: const Text('Catatan Panen'),
-              actions: const [
-                HelpActionButton(screenKey: 'panen'),
+              actions: [
+                ExcelQuickActionButton(
+                  appState: appState,
+                  type: ImportDataType.panen,
+                ),
+                const HelpActionButton(screenKey: 'panen'),
               ],
             ),
       floatingActionButton: cycle == null
@@ -71,8 +78,12 @@ class PanenScreen extends StatelessWidget {
                 ),
               ),
             )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
+          : Column(
+              children: [
+                ActivePlotSwitcherBar(appState: appState),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
               children: [
                 Card(
                   color: Colors.green.shade50,
@@ -224,6 +235,9 @@ class PanenScreen extends StatelessWidget {
                   }),
               ],
             ),
+          ),
+        ],
+      ),
     );
   }
 

@@ -20,7 +20,7 @@ import 'pest_screen.dart';
 import 'plots_screen.dart';
 import 'scan_camera_screen.dart';
 
-class DashboardScreen extends StatelessWidget {
+class DashboardScreen extends StatefulWidget {
   final AppState appState;
   final void Function(int tabIndex) onNavigateTab;
   final VoidCallback? onOpenScan;
@@ -33,6 +33,17 @@ class DashboardScreen extends StatelessWidget {
   });
 
   @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  bool _scopeAllPlots = true;
+
+  AppState get appState => widget.appState;
+  void Function(int tabIndex) get onNavigateTab => widget.onNavigateTab;
+  VoidCallback? get onOpenScan => widget.onOpenScan;
+
+  @override
   Widget build(BuildContext context) {
     final farmer = appState.farmer;
     final activeCycle = appState.activeCycle;
@@ -40,14 +51,39 @@ class DashboardScreen extends StatelessWidget {
     final cycleTasks = activeCycle == null
         ? <ScheduleTask>[]
         : appState.tasksForCycle(activeCycle.id);
+    final cycleBeds = activeCycle == null
+        ? <PlantingBed>[]
+        : appState.bedsForCycle(activeCycle.id);
+    final cyclePests = activeCycle == null
+        ? <PestLog>[]
+        : appState.pestLogsForCycle(activeCycle.id);
     final upcomingTasks = cycleTasks.where((t) => !t.isDone).take(3).toList();
     final cycleTx = activeCycle == null
         ? <FarmTransaction>[]
         : appState.transactionsForCycle(activeCycle.id);
-    final allSummary = ReportService.summarize(appState.transactions);
+    final scopedSummary = ReportService.summarize(
+      (_scopeAllPlots || activeCycle == null)
+          ? appState.transactions
+          : cycleTx,
+    );
     final activePestCount = activeCycle == null
         ? appState.pestLogs.length
-        : appState.pestLogsForCycle(activeCycle.id).length;
+        : cyclePests.length;
+    final lifecycle = ProgressAnalyticsService.computeLifecycleProgress(
+      plot: activePlot,
+      cycle: activeCycle,
+      cycleTasks: cycleTasks,
+      cycleBeds: cycleBeds,
+      cycleTransactions: cycleTx,
+      cyclePestLogs: cyclePests,
+      seedStocks: appState.seedStocks,
+    );
+    final multiPlotPerf = ProgressAnalyticsService.computeMultiPlotPerformance(
+      plots: appState.plots,
+      cycles: appState.cycles,
+      transactions: appState.transactions,
+      beds: appState.beds,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -87,6 +123,15 @@ class DashboardScreen extends StatelessWidget {
             _buildThreePrimaryActions(context),
             const SizedBox(height: 14),
             _buildCycleSelectorCard(context, activePlot, activeCycle),
+            if (activeCycle != null) ...[
+              const SizedBox(height: 14),
+              _buildLifecycle7StageCard(
+                context,
+                plotName: activePlot?.name ?? 'Lahan Aktif',
+                cycleName: activeCycle.name,
+                lifecycle: lifecycle,
+              ),
+            ],
             if (activeCycle != null && cycleTx.isEmpty) ...[
               const SizedBox(height: 12),
               _buildEmptyFinancePromptCard(context),
@@ -96,9 +141,14 @@ class DashboardScreen extends StatelessWidget {
             const SizedBox(height: 14),
             _buildOverviewSummaryCard(
               context,
-              summary: allSummary,
+              summary: scopedSummary,
               activePestCount: activePestCount,
+              activePlotName: activePlot?.name,
             ),
+            if (multiPlotPerf.length >= 2) ...[
+              const SizedBox(height: 14),
+              _buildMultiPlotComparisonCard(context, multiPlotPerf),
+            ],
             const SizedBox(height: 14),
             _buildQuickActions(context),
             const SizedBox(height: 14),
@@ -809,6 +859,7 @@ class DashboardScreen extends StatelessWidget {
     BuildContext context, {
     required ProfitLossSummary summary,
     required int activePestCount,
+    String? activePlotName,
   }) {
     final profitColor =
         summary.netProfit >= 0 ? Colors.green.shade700 : Colors.red.shade700;
@@ -821,9 +872,11 @@ class DashboardScreen extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Ringkasan Kebun & Keuangan',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                const Expanded(
+                  child: Text(
+                    'Ringkasan Kebun & Keuangan',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
                 ),
                 TextButton(
                   onPressed: () => onNavigateTab(2),
@@ -831,6 +884,24 @@ class DashboardScreen extends StatelessWidget {
                 ),
               ],
             ),
+            if (appState.plots.length >= 2) ...[
+              Wrap(
+                spacing: 8,
+                children: [
+                  ChoiceChip(
+                    label: const Text('Semua Lahan'),
+                    selected: _scopeAllPlots,
+                    onSelected: (_) => setState(() => _scopeAllPlots = true),
+                  ),
+                  ChoiceChip(
+                    label: Text(activePlotName ?? 'Lahan Aktif'),
+                    selected: !_scopeAllPlots,
+                    onSelected: (_) => setState(() => _scopeAllPlots = false),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+            ],
             Row(
               children: [
                 Expanded(
@@ -1078,6 +1149,283 @@ class DashboardScreen extends StatelessWidget {
                   ),
                 ),
               ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLifecycle7StageCard(
+    BuildContext context, {
+    required String plotName,
+    required String cycleName,
+    required LifecycleProgressSummary lifecycle,
+  }) {
+    void openStageTarget(String key) {
+      switch (key) {
+        case 'olah_lahan':
+        case 'tanam':
+        case 'pemupukan':
+          onNavigateTab(1);
+          break;
+        case 'bedengan':
+          Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => BedsScreen(appState: appState),
+            ),
+          );
+          break;
+        case 'perawatan':
+          Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => PestScreen(appState: appState),
+            ),
+          );
+          break;
+        case 'panen':
+          onNavigateTab(3);
+          break;
+        case 'jual':
+          onNavigateTab(2);
+          break;
+      }
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.timeline, color: Colors.green.shade800),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Alur Progres Utuh (7 Tahap)',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15.5,
+                        ),
+                      ),
+                      Text(
+                        '$plotName • $cycleName',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: Colors.black54,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.green.shade800,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    '${lifecycle.totalPercent}%',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: lifecycle.totalPercent / 100.0,
+                minHeight: 10,
+                backgroundColor: Colors.grey.shade200,
+                color: Colors.green.shade700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Posisi saat ini: ${lifecycle.currentStageTitle}',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: Colors.green.shade900,
+              ),
+            ),
+            const Divider(height: 18),
+            ...lifecycle.stages.map((st) {
+              final isDone = st.percent >= 100;
+              final isStarted = st.percent > 0 && !isDone;
+              final badgeColor = isDone
+                  ? Colors.green.shade700
+                  : (isStarted ? Colors.orange.shade800 : Colors.grey.shade500);
+              return InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => openStageTarget(st.key),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      CircleAvatar(
+                        radius: 13,
+                        backgroundColor: badgeColor,
+                        child: isDone
+                            ? const Icon(Icons.check,
+                                size: 15, color: Colors.white)
+                            : Text(
+                                '${st.stepNumber}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    st.title,
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '${st.percent}%',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                    color: badgeColor,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              st.detail,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Colors.black54,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(3),
+                              child: LinearProgressIndicator(
+                                value: st.ratio,
+                                minHeight: 5,
+                                backgroundColor: Colors.grey.shade200,
+                                color: badgeColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.chevron_right,
+                          size: 18, color: Colors.grey),
+                    ],
+                  ),
+                ),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMultiPlotComparisonCard(
+    BuildContext context,
+    List<PlotPerformanceSummary> perfList,
+  ) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.compare_arrows, color: Colors.green.shade800),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Perbandingan Antar Lahan (Multi-Lahan)',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ...perfList.map((item) {
+              final profitColor = item.netProfitIdr >= 0
+                  ? Colors.green.shade800
+                  : Colors.red.shade700;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade50,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.grey.shade200),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${item.plot.name} (${item.plot.areaHa.toStringAsFixed(2)} ha)',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          ReportService.formatRupiah(item.netProfitIdr),
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: profitColor,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${item.cycleCount} siklus • ${item.bedCount} bedengan • '
+                      'Biaya ${ReportService.formatRupiah(item.totalExpenseIdr)} • '
+                      'Panen ${item.totalHarvestKg.toStringAsFixed(0)} kg'
+                      '${item.tonPerHa > 0 ? ' (${item.tonPerHa.toStringAsFixed(1)} t/ha)' : ''}',
+                      style:
+                          const TextStyle(fontSize: 12, color: Colors.black87),
+                    ),
+                  ],
+                ),
+              );
+            }),
           ],
         ),
       ),
