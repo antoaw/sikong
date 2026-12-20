@@ -22,7 +22,7 @@ def patch_manifest() -> None:
     text = MANIFEST.read_text(encoding="utf-8")
 
     # Set human-friendly app name
-    text = re.sub(r'android:label="[^"]*"', 'android:label="SiKong"', text, count=1)
+    text = re.sub(r'android:label="[^"]*"', 'android:label="UbiTrack"', text, count=1)
 
     permissions = [
         "android.permission.INTERNET",
@@ -140,7 +140,7 @@ def install_launcher_icons() -> None:
                 target_dir.mkdir(parents=True, exist_ok=True)
                 resized = rgba.resize((px, px), Image.Resampling.LANCZOS)
                 resized.save(target_dir / "ic_launcher.png", format="PNG")
-        print("Installed resized SiKong launcher icons via Pillow.")
+        print("Installed resized UbiTrack launcher icons via Pillow.")
     except Exception as exc:
         print(f"Pillow unavailable ({exc}); copying icon directly.")
         for folder in sizes:
