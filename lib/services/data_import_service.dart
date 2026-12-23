@@ -1218,7 +1218,7 @@ class DataImportService {
                     id: plotId,
                     farmerId: farmerId,
                     name: namaPetak,
-                    areaHa: luas!,
+                    areaHa: luas,
                     soilType: jenisTanah,
                     soilPh: ph,
                     updatedAt: nowIso,
@@ -1240,7 +1240,7 @@ class DataImportService {
                 extraTableRows: extra,
                 isDuplicate: isDup,
                 summaryText:
-                    '$namaPetak (${luas!.toStringAsFixed(2)} ha) - $namaSiklus',
+                    '$namaPetak (${luas.toStringAsFixed(2)} ha) - $namaSiklus',
               ),
             );
           }
